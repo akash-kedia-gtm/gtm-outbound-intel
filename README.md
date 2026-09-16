@@ -83,6 +83,18 @@ For HireVeda, a fresh leadership opening can be one campaign hypothesis, but
 it is not a mandatory system rule: another approved hypothesis, such as an
 expansion-related leadership need, can be selected instead.
 
+Create a visible, API-free strategy review from a JSON input file with:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence strategy-review --input CLIENT_STRATEGY.json --output-dir outputs/strategy_review
+```
+
+The resulting Markdown file shows every option and its business logic before
+selection. The companion JSON contains the selection ID needed to freeze one
+option with the `strategy-select` command. This workflow does not require a
+prospect company or call an external AI service; ChatGPT or a human can prepare
+the contract-shaped option file for review.
+
 ## Manual Clay loop
 
 The system can render a Manual Clay Operator Plan from an approved evidence

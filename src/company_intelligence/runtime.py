@@ -107,11 +107,13 @@ def create_guided_run(
 class CampaignSelectionService:
     """Creates options first; the operator must explicitly choose before a run exists."""
 
-    def __init__(self, store: CompanyIntelligenceStore, provider: ReasoningProvider) -> None:
+    def __init__(self, store: CompanyIntelligenceStore, provider: Optional[ReasoningProvider]) -> None:
         self.store = store
-        self.builder = DecisionSetBuilder(provider)
+        self.builder = DecisionSetBuilder(provider) if provider is not None else None
 
     def propose(self, client_input: ClientInput, intent: CampaignIntent) -> CampaignSelection:
+        if self.builder is None:
+            raise ValueError("A reasoning provider is required to propose campaigns")
         client = validate_client_input(client_input)
         seller = self.store.save(ClientProfile(
             client.client_name, client.client_url, client.offer_summary,
