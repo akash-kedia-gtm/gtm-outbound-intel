@@ -16,17 +16,19 @@ HEADERS = [
 ]
 
 
-def _write_catalogue_workbook(path: Path) -> None:
+def _write_catalogue_workbook(path: Path, extra_rows=None) -> None:
     rows = [HEADERS, [
         "X-001", "Engineering job search", "Mock provider", "Recent technical jobs",
         "Company", "search", "Find engineering job postings and hiring signals.",
         "job postings; hiring", "Role title and date", "company domain", "public data only",
         "1.5", "credits_per_row", "fixed", "False", "1.5", "Confident Match", "test source",
     ], [
-        "X-002", "Person profile", "Mock provider", "Person lookup", "Person", "search",
-        "Find a person's public profile.", "profile", "Profile", "full name", "public data only",
+        "X-002", "Engineering job search", "Alternative provider", "Alternative technical jobs",
+        "Company", "search", "Find engineering job postings from a separate provider.",
+        "job postings; hiring", "Role title and date", "company domain", "public data only",
         "1", "credits_per_row", "fixed", "False", "1", "Confident Match", "test source",
     ]]
+    rows.extend(extra_rows or [])
     strings = [value for row in rows for value in row]
     unique = list(dict.fromkeys(strings))
     lookup = {value: index for index, value in enumerate(unique)}
@@ -57,6 +59,24 @@ class CatalogueTests(unittest.TestCase):
             self.assertEqual(capabilities[0].evidence_capabilities, ["job postings", "hiring"])
             self.assertEqual(json.loads(output.read_text())[0]["x_id"], "X-001")
 
+    def test_duplicate_x_ids_are_rejected_but_provider_alternatives_are_preserved(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            source = Path(temporary_directory) / "catalogue.xlsx"
+            duplicate = [
+                "X-001", "Different capability name", "Another provider", "Different method", "Company",
+                "search", "Different capability", "different", "Output", "domain", "", "1",
+                "credits_per_row", "fixed", "False", "1", "Confident Match", "test source",
+            ]
+            _write_catalogue_workbook(source, [duplicate])
+            with self.assertRaisesRegex(ValueError, "duplicate X_ID values: X-001"):
+                load_canonical_catalogue(source)
+
+            alternative_source = Path(temporary_directory) / "alternatives.xlsx"
+            _write_catalogue_workbook(alternative_source)
+            alternatives = load_canonical_catalogue(alternative_source)
+            self.assertEqual([item.x_id for item in alternatives], ["X-001", "X-002"])
+            self.assertNotEqual(alternatives[0].provider, alternatives[1].provider)
+
     def test_retrieval_hard_filters_before_ranking(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             source = Path(temporary_directory) / "catalogue.xlsx"
@@ -68,4 +88,4 @@ class CatalogueTests(unittest.TestCase):
                 HardFilters(entity_type="Company", capability_types=["search"], max_estimated_cost=2),
             )
 
-            self.assertEqual([result.x_id for result in results], ["X-001"])
+            self.assertEqual([result.x_id for result in results], ["X-001", "X-002"])

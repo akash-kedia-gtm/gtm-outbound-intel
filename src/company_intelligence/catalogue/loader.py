@@ -59,6 +59,9 @@ def load_canonical_catalogue(workbook_path: Union[Path, str]) -> List[CatalogueC
             source_match_status=_text(values.get("Source_Match_Status")),
             source_notes=_text(values.get("Source_Notes")),
         ))
+    duplicate_ids = _duplicates(item.x_id for item in capabilities)
+    if duplicate_ids:
+        raise ValueError("Catalogue contains duplicate X_ID values: {}".format(", ".join(duplicate_ids)))
     return capabilities
 
 
@@ -149,3 +152,12 @@ def _list(value: Optional[str]) -> List[str]:
     if text is None:
         return []
     return [piece.strip() for piece in re.split(r"[;\n]", text) if piece.strip()]
+
+
+def _duplicates(values: Sequence[str]) -> List[str]:
+    seen, duplicates = set(), set()
+    for value in values:
+        if value in seen:
+            duplicates.add(value)
+        seen.add(value)
+    return sorted(duplicates)
