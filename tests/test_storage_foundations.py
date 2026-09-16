@@ -1,7 +1,7 @@
 import unittest
 
 from company_intelligence.schemas import (
-    AssuranceAction, CampaignBrief, CampaignVersion, Company, Criterion, CriterionRole,
+    AssuranceAction, CampaignBrief, CampaignVersion, CapabilityGap, Company, Criterion, CriterionRole,
     EvidenceRequirement, Run, RunStatus, TransitionEvent, XCandidate, YQuestion,
 )
 from company_intelligence.storage import CompanyIntelligenceStore
@@ -52,6 +52,10 @@ class StorageFoundationTests(unittest.TestCase):
             provider="mock", capability_name="Jobs search", capability_summary="Returns job postings.",
             entity_type="company", estimated_cost=1.0,
         ))
+        gap = store.save(CapabilityGap(
+            run_id=run.run_id, evidence_requirement_id=requirement.evidence_requirement_id,
+            reason="No method currently covers another material evidence need.",
+        ))
 
         event = store.record_transition(TransitionEvent(
             run_id=run.run_id, from_state="draft", to_state="active",
@@ -63,6 +67,7 @@ class StorageFoundationTests(unittest.TestCase):
         self.assertEqual(store.get(CampaignBrief, brief.brief_id), brief)
         self.assertIs(store.get(Run, run.run_id).status, RunStatus.ACTIVE)
         self.assertEqual(store.list_for_run(YQuestion, run.run_id), [question])
+        self.assertEqual(store.list_for_run(CapabilityGap, run.run_id), [gap])
         self.assertEqual(store.run_history(run.run_id), [event])
 
 

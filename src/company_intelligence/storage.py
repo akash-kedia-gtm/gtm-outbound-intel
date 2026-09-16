@@ -27,6 +27,7 @@ class CompanyIntelligenceStore:
         schemas.EvidenceRequirement: "evidence_requirements",
         schemas.XCandidate: "x_candidates",
         schemas.XBundle: "x_bundles",
+        schemas.CapabilityGap: "capability_gaps",
         schemas.EvidenceRecord: "evidence_records",
         schemas.Assessment: "assessments",
         schemas.AssuranceDecision: "assurance_decisions",
@@ -56,6 +57,7 @@ class CompanyIntelligenceStore:
             "CREATE TABLE IF NOT EXISTS evidence_requirements (id TEXT PRIMARY KEY, c_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(c_id) REFERENCES criteria(id))",
             "CREATE TABLE IF NOT EXISTS x_candidates (id TEXT PRIMARY KEY, provider TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS x_bundles (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
+            "CREATE TABLE IF NOT EXISTS capability_gaps (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, evidence_requirement_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(evidence_requirement_id) REFERENCES evidence_requirements(id))",
             "CREATE TABLE IF NOT EXISTS evidence_records (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, x_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(x_id) REFERENCES x_candidates(id))",
             "CREATE TABLE IF NOT EXISTS assessments (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, c_id TEXT NOT NULL, y_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(c_id) REFERENCES criteria(id), FOREIGN KEY(y_id) REFERENCES y_questions(id))",
             "CREATE TABLE IF NOT EXISTS assurance_decisions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, action TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
@@ -89,7 +91,7 @@ class CompanyIntelligenceStore:
 
     def list_for_run(self, record_type: Type[T], run_id: str) -> List[T]:
         table = self._TABLES[record_type]
-        if record_type not in {schemas.YQuestion, schemas.XBundle, schemas.EvidenceRecord, schemas.Assessment, schemas.AssuranceDecision, schemas.TransitionEvent}:
+        if record_type not in {schemas.YQuestion, schemas.XBundle, schemas.CapabilityGap, schemas.EvidenceRecord, schemas.Assessment, schemas.AssuranceDecision, schemas.TransitionEvent}:
             raise ValueError("{} is not directly owned by a run".format(record_type.__name__))
         with self._connection() as connection:
             rows = connection.execute("SELECT payload FROM {} WHERE run_id = ? ORDER BY rowid".format(table), (run_id,)).fetchall()
@@ -136,6 +138,7 @@ class CompanyIntelligenceStore:
             schemas.EvidenceRequirement: "evidence_requirement_id",
             schemas.XCandidate: "x_id",
             schemas.XBundle: "bundle_id",
+            schemas.CapabilityGap: "gap_id",
             schemas.EvidenceRecord: "e_id",
             schemas.Assessment: "assessment_id",
             schemas.AssuranceDecision: "decision_id",
@@ -154,6 +157,7 @@ class CompanyIntelligenceStore:
         if isinstance(record, schemas.EvidenceRequirement): return {"c_id": payload["c_id"]}
         if isinstance(record, schemas.XCandidate): return {"provider": payload["provider"]}
         if isinstance(record, schemas.XBundle): return {"run_id": payload["run_id"], "status": payload["status"]}
+        if isinstance(record, schemas.CapabilityGap): return {"run_id": payload["run_id"], "evidence_requirement_id": payload["evidence_requirement_id"]}
         if isinstance(record, schemas.EvidenceRecord): return {"run_id": payload["run_id"], "x_id": payload["x_id"], "status": payload["execution_status"]}
         if isinstance(record, schemas.Assessment): return {"run_id": payload["run_id"], "c_id": payload["c_id"], "y_id": payload["y_id"]}
         if isinstance(record, schemas.AssuranceDecision): return {"run_id": payload["run_id"], "action": payload["action"]}

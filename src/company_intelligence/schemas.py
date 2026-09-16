@@ -221,6 +221,18 @@ class XBundle(Record):
 
 
 @dataclass
+class CapabilityGap(Record):
+    """A material evidence need with no currently known executable X method."""
+
+    run_id: str
+    evidence_requirement_id: str
+    reason: str
+    gap_id: str = field(default_factory=new_id)
+    status: str = "open"
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
 class EvidenceRecord(Record):
     run_id: str
     x_id: str
