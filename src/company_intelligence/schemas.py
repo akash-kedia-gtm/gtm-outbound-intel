@@ -158,7 +158,13 @@ class CampaignSelection(Record):
 
 @dataclass
 class CampaignBrief(Record):
-    """The human-approved business frame for one campaign version."""
+    """The human-approved, end-to-end business frame for one campaign version.
+
+    It intentionally records downstream targeting intent even when People
+    Intelligence is outside the current execution scope.  This prevents the
+    company-discovery layer from choosing enrichments without knowing what the
+    eventual outbound motion must support.
+    """
 
     campaign_id: str
     product_offer: str
@@ -168,6 +174,17 @@ class CampaignBrief(Record):
     prediction_target: str
     brief_id: str = field(default_factory=new_id)
     exclusions: List[str] = field(default_factory=list)
+    target_company_filters: List[Dict[str, Any]] = field(default_factory=list)
+    target_designations: List[str] = field(default_factory=list)
+    evidence_requirements: List[Dict[str, Any]] = field(default_factory=list)
+    freshness_rules: Dict[str, Any] = field(default_factory=dict)
+    qualification_rules: List[str] = field(default_factory=list)
+    rejection_rules: List[str] = field(default_factory=list)
+    review_rules: List[str] = field(default_factory=list)
+    downstream_intent: List[str] = field(default_factory=list)
+    volume_and_budget: Dict[str, Any] = field(default_factory=dict)
+    quality_assurance: List[str] = field(default_factory=list)
+    status: str = "draft"
     created_at: str = field(default_factory=now_utc)
 
 

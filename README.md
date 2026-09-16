@@ -97,6 +97,26 @@ the contract-shaped option file for review.
 
 ## Company discovery before a prospect run
 
+Before any discovery instructions are produced, the selected campaign now has
+two additional human-controlled gates:
+
+1. A holistic campaign brief is frozen with target-company filters, eventual
+   buyer designations, evidence definitions, freshness, qualification,
+   rejection/review, budget, downstream intent, and QA.
+2. At least two complete execution plans are compared for coverage, fixed and
+   conditional cost, failure modes, and QA. The operator selects one plan by
+   exact ID.
+
+Create that review with:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence plan-review --campaign SELECTED_CAMPAIGN.json --input PLAN_PORTFOLIO.json --output-dir outputs/plan_review
+```
+
+Freeze the human choice with `plan-select`. The reusable decision rules and
+the 2026-09-16 Clay CPJ lessons are recorded in
+`docs/CPJ_PLANNING_STANDARD.md`.
+
 After the operator freezes one campaign, the system can create a manual Clay
 company-discovery plan without requiring a prospect company:
 
@@ -111,7 +131,7 @@ pilot. The output is a readable Clay operator plan plus normalized JSON. It
 does not execute Clay, find people, create signals or sequences, or write to a
 CRM.
 
-When classification requires AI, the input contract must also supply an exact
+When a selected plan genuinely requires AI, the input contract must also supply an exact
 Clay Use AI setup: source column, run condition, copy-paste prompt, structured
 output schema, human-review rule, and a separate AI-cost note. A vague
 instruction such as "classify with AI" is rejected before the plan is created.
@@ -121,6 +141,11 @@ The dated Clay Use AI pricing reference is stored at
 model options and per-row prices observed by the operator on 2026-09-16.
 Future plans must use exact model names from this snapshot and should reconfirm
 the live Clay price before a scaled run.
+
+Formula columns are the default for deterministic transformation and gating.
+AI is permitted only where the plan explains why an explicit formula cannot
+make the decision reliably; external research is a third route used only when
+required evidence is absent from the table.
 
 ## Manual Clay loop
 

@@ -92,7 +92,10 @@ def _read_xlsx_sheet(workbook_path: Path, sheet_name: str) -> List[List[Optional
         relation_id = sheet.attrib[_REL + "id"]
         target = next(item.attrib["Target"] for item in relationships.findall(_PACKAGE_REL + "Relationship")
                       if item.attrib["Id"] == relation_id)
-        sheet_xml = ET.fromstring(archive.read("xl/" + target.lstrip("/")))
+        target_path = target.lstrip("/")
+        if not target_path.startswith("xl/"):
+            target_path = "xl/" + target_path
+        sheet_xml = ET.fromstring(archive.read(target_path))
         output = []
         for row in sheet_xml.findall(_MAIN + "sheetData/" + _MAIN + "row"):
             cells = {}
