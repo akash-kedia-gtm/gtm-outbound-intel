@@ -1,0 +1,189 @@
+"""API-free company discovery plans for a human Clay operator.
+
+Discovery happens after a campaign is selected but before any one prospective
+company has been chosen.  Clay's Find Companies source creates the candidate
+rows; exact canonical X capabilities may then enrich those rows.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Union
+
+from .catalogue.loader import load_bundled_canonical_catalogue
+from .schemas import CampaignVersion, CatalogueCapability
+
+
+@dataclass(frozen=True)
+class ResolvedEvidenceStep:
+    x_id: str
+    canonical_name: str
+    provider: str
+    purpose: str
+    run_when: str
+    estimated_cost: float
+    cost_unit: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "x_id": self.x_id,
+            "canonical_name": self.canonical_name,
+            "provider": self.provider,
+            "purpose": self.purpose,
+            "run_when": self.run_when,
+            "estimated_cost": self.estimated_cost,
+            "cost_unit": self.cost_unit,
+        }
+
+
+def create_company_discovery_plan(
+    selected_campaign_path: Union[Path, str],
+    plan_input_path: Union[Path, str],
+    output_directory: Union[Path, str],
+) -> Dict[str, Path]:
+    """Validate a strategy-level discovery plan and render operator artifacts."""
+    campaign = CampaignVersion.from_dict(json.loads(Path(selected_campaign_path).read_text()))
+    plan = json.loads(Path(plan_input_path).read_text())
+    _validate_plan_shape(plan)
+
+    capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
+    resolved_steps = _resolve_evidence_steps(plan["evidence_steps"], capabilities)
+    worst_case_cost = sum(step.estimated_cost for step in resolved_steps)
+    credit_cap = float(plan["per_company_credit_cap"])
+    if worst_case_cost > credit_cap:
+        raise ValueError(
+            "Evidence steps cost {:.2f} per company, above the {:.2f} credit cap".format(
+                worst_case_cost, credit_cap,
+            )
+        )
+
+    normalized = {
+        "campaign_id": campaign.campaign_id,
+        "campaign_name": campaign.name,
+        "campaign_hypothesis": campaign.hypothesis,
+        "source": "Clay Find Companies",
+        "source_is_catalogue_x": False,
+        "source_filters": plan["source_filters"],
+        "classification_rules": plan["classification_rules"],
+        "evidence_steps": [step.to_dict() for step in resolved_steps],
+        "advance_condition": plan["advance_condition"],
+        "reject_conditions": plan["reject_conditions"],
+        "pilot_company_count": int(plan["pilot_company_count"]),
+        "per_company_credit_cap": credit_cap,
+        "worst_case_cost_per_company": worst_case_cost,
+        "worst_case_pilot_cost": worst_case_cost * int(plan["pilot_company_count"]),
+    }
+
+    output_directory = Path(output_directory)
+    output_directory.mkdir(parents=True, exist_ok=True)
+    json_path = output_directory / "company_discovery_plan.json"
+    markdown_path = output_directory / "clay_company_discovery_plan.md"
+    json_path.write_text(json.dumps(normalized, indent=2, sort_keys=True) + "\n")
+    markdown_path.write_text(_render_operator_plan(normalized))
+    return {"json": json_path, "operator_plan": markdown_path}
+
+
+def _validate_plan_shape(plan: Dict[str, Any]) -> None:
+    required = {
+        "source_filters", "classification_rules", "evidence_steps", "advance_condition",
+        "reject_conditions", "pilot_company_count", "per_company_credit_cap",
+    }
+    missing = required - set(plan)
+    if missing:
+        raise ValueError("Discovery plan is missing: {}".format(", ".join(sorted(missing))))
+    if len(plan["source_filters"]) < 2:
+        raise ValueError("Discovery plan requires at least two company-source filters")
+    if not 1 <= int(plan["pilot_company_count"]) <= 100:
+        raise ValueError("Pilot company count must be between 1 and 100")
+    if float(plan["per_company_credit_cap"]) < 0:
+        raise ValueError("Per-company credit cap cannot be negative")
+    for rule in plan["source_filters"]:
+        if not all(rule.get(key) for key in ("field", "operator", "value", "reason")):
+            raise ValueError("Each source filter needs field, operator, value, and reason")
+
+
+def _resolve_evidence_steps(
+    requested_steps: List[Dict[str, Any]],
+    capabilities: Dict[str, CatalogueCapability],
+) -> List[ResolvedEvidenceStep]:
+    x_ids = [step.get("x_id") for step in requested_steps]
+    if len(x_ids) != len(set(x_ids)):
+        raise ValueError("A canonical X_ID may appear only once in a discovery plan")
+    resolved = []
+    for step in requested_steps:
+        x_id = step.get("x_id")
+        capability = capabilities.get(x_id)
+        if capability is None:
+            raise ValueError("Unknown canonical X_ID: {}".format(x_id))
+        if capability.applies_to.casefold() != "company":
+            raise ValueError("{} does not apply to Company records".format(x_id))
+        if capability.estimated_cost is None:
+            raise ValueError("{} has no known estimated cost; it cannot enter a capped pilot".format(x_id))
+        if capability.cost_unit != "credits_per_row":
+            raise ValueError(
+                "{} is billed as {}; a fixed per-company pilot cap cannot be guaranteed".format(
+                    x_id, capability.cost_unit or "an unknown unit",
+                )
+            )
+        if not step.get("purpose") or not step.get("run_when"):
+            raise ValueError("Each evidence step needs purpose and run_when")
+        resolved.append(ResolvedEvidenceStep(
+            x_id=x_id,
+            canonical_name=capability.canonical_name,
+            provider=capability.provider,
+            purpose=step["purpose"],
+            run_when=step["run_when"],
+            estimated_cost=capability.estimated_cost,
+            cost_unit=capability.cost_unit or "credits",
+        ))
+    return resolved
+
+
+def _render_operator_plan(plan: Dict[str, Any]) -> str:
+    lines = [
+        "# Clay Company Discovery Plan", "",
+        "## Selected campaign", "",
+        "- Campaign: {}".format(plan["campaign_name"]),
+        "- Hypothesis: {}".format(plan["campaign_hypothesis"]), "",
+        "## Important boundary", "",
+        "Start with **Clay Find Companies**. This creates candidate company rows and is not a canonical X enrichment.",
+        "Do not find people, write sequences, create signals, or update a CRM in this test.", "",
+        "## Step 1 — Find candidate companies", "",
+    ]
+    for rule in plan["source_filters"]:
+        lines.append("- **{}** {} **{}** — {}".format(
+            rule["field"], rule["operator"], rule["value"], rule["reason"],
+        ))
+    lines.extend([
+        "", "Return at most **{} companies** for the pilot.".format(plan["pilot_company_count"]),
+        "", "## Step 2 — Add only these verified company enrichments", "",
+    ])
+    for index, step in enumerate(plan["evidence_steps"], start=1):
+        lines.extend([
+            "{}. **{}** (`{}`; provider: {}; estimated cost: {} {})".format(
+                index, step["canonical_name"], step["x_id"], step["provider"],
+                step["estimated_cost"], step["cost_unit"],
+            ),
+            "   - Purpose: {}".format(step["purpose"]),
+            "   - Run when: {}".format(step["run_when"]),
+        ])
+    lines.extend(["", "## Step 3 — Classify the evidence", ""])
+    lines.extend("- {}".format(rule) for rule in plan["classification_rules"])
+    lines.extend([
+        "", "## Decision", "",
+        "- **Advance:** {}".format(plan["advance_condition"]),
+    ])
+    lines.extend("- **Reject:** {}".format(rule) for rule in plan["reject_conditions"])
+    lines.extend([
+        "", "## Credit guardrail", "",
+        "- Validated maximum if every listed enrichment runs once: **{:.2f} credits per company**.".format(
+            plan["worst_case_cost_per_company"],
+        ),
+        "- Maximum for the {}-company pilot: **{:.2f} credits**.".format(
+            plan["pilot_company_count"], plan["worst_case_pilot_cost"],
+        ),
+        "- Conditional steps should be skipped when earlier evidence already rejects a company.", "",
+    ])
+    return "\n".join(lines)

@@ -95,6 +95,22 @@ option with the `strategy-select` command. This workflow does not require a
 prospect company or call an external AI service; ChatGPT or a human can prepare
 the contract-shaped option file for review.
 
+## Company discovery before a prospect run
+
+After the operator freezes one campaign, the system can create a manual Clay
+company-discovery plan without requiring a prospect company:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence discovery-plan --campaign SELECTED_CAMPAIGN.json --input DISCOVERY_PLAN.json --output-dir outputs/company_discovery
+```
+
+The plan keeps Clay Find Companies separate from canonical X enrichments. It
+accepts only exact Company-scoped X IDs from the stored catalogue, rejects
+duplicate or unknown IDs, and permits only per-row costs in a fixed-credit
+pilot. The output is a readable Clay operator plan plus normalized JSON. It
+does not execute Clay, find people, create signals or sequences, or write to a
+CRM.
+
 ## Manual Clay loop
 
 The system can render a Manual Clay Operator Plan from an approved evidence
