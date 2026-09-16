@@ -1,0 +1,262 @@
+"""Stable, serializable records used by the Company Intelligence run loop.
+
+These are intentionally framework-shaped rather than provider-shaped. Future
+reasoning and execution modules can exchange these contracts without knowing
+whether evidence came from a mock provider, Clay, or another source.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional, Type, TypeVar, get_type_hints
+from uuid import uuid4
+
+
+def new_id() -> str:
+    return str(uuid4())
+
+
+def now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class TextEnum(str, Enum):
+    """An enum that remains straightforward to store in JSON and SQLite."""
+
+
+class RunStatus(TextEnum):
+    DRAFT = "draft"
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    STOPPED = "stopped"
+
+
+class QuestionStatus(TextEnum):
+    CANDIDATE = "candidate"
+    ACTIVE = "active"
+    RESOLVED_POSITIVE = "resolved_positive"
+    RESOLVED_NEGATIVE = "resolved_negative"
+    UNRESOLVED = "unresolved"
+
+
+class CriterionRole(TextEnum):
+    REQUIRED = "required"
+    SUPPORTING = "supporting"
+    ALTERNATIVE = "alternative"
+    DISQUALIFYING = "disqualifying"
+
+
+class CriterionStatus(TextEnum):
+    PENDING = "pending"
+    SUPPORTED = "supported"
+    CONTRADICTED = "contradicted"
+    UNRESOLVED = "unresolved"
+
+
+class ExecutionStatus(TextEnum):
+    PLANNED = "planned"
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    NO_DATA = "no_data"
+    ERROR = "error"
+
+
+class AssessmentResult(TextEnum):
+    SUPPORTS = "supports"
+    CONTRADICTS = "contradicts"
+    UNRESOLVED = "unresolved"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class AssuranceAction(TextEnum):
+    CONTINUE = "continue"
+    STOP_REASONABLE_ASSURANCE = "stop_reasonable_assurance"
+    STOP_UNRESOLVED = "stop_unresolved"
+    STOP_NEGATIVE_ASSURANCE = "stop_negative_assurance"
+
+
+T = TypeVar("T", bound="Record")
+
+
+@dataclass
+class Record:
+    """Base behavior shared by all persisted contracts."""
+
+    def to_dict(self) -> Dict[str, Any]:
+        def convert(value: Any) -> Any:
+            if isinstance(value, Enum):
+                return value.value
+            if isinstance(value, list):
+                return [convert(item) for item in value]
+            if isinstance(value, dict):
+                return {key: convert(item) for key, item in value.items()}
+            return value
+
+        return convert(asdict(self))
+
+    @classmethod
+    def from_dict(cls: Type[T], payload: Dict[str, Any]) -> T:
+        values = dict(payload)
+        type_hints = get_type_hints(cls)
+        for definition in fields(cls):
+            enum_type = type_hints[definition.name]
+            if isinstance(enum_type, type) and issubclass(enum_type, Enum):
+                values[definition.name] = enum_type(values[definition.name])
+        return cls(**values)
+
+
+@dataclass
+class Company(Record):
+    name: str
+    website_url: str
+    company_id: str = field(default_factory=new_id)
+    created_at: str = field(default_factory=now_utc)
+    updated_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class CampaignVersion(Record):
+    name: str
+    hypothesis: str
+    version: str
+    campaign_id: str = field(default_factory=new_id)
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class Run(Record):
+    company_id: str
+    campaign_id: str
+    budget: float
+    run_id: str = field(default_factory=new_id)
+    budget_used: float = 0.0
+    status: RunStatus = RunStatus.DRAFT
+    active_y_id: Optional[str] = None
+    active_pathway_id: Optional[str] = None
+    active_bundle_id: Optional[str] = None
+    current_assurance_action: Optional[AssuranceAction] = None
+    final_outcome: Optional[str] = None
+    started_at: str = field(default_factory=now_utc)
+    updated_at: str = field(default_factory=now_utc)
+    completed_at: Optional[str] = None
+
+
+@dataclass
+class YQuestion(Record):
+    run_id: str
+    question: str
+    why_it_matters: str
+    y_id: str = field(default_factory=new_id)
+    status: QuestionStatus = QuestionStatus.CANDIDATE
+    priority_reason: Optional[str] = None
+    pathway_ids: List[str] = field(default_factory=list)
+    created_at: str = field(default_factory=now_utc)
+    updated_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class Criterion(Record):
+    y_id: str
+    criterion: str
+    why_it_matters: str
+    role: CriterionRole
+    c_id: str = field(default_factory=new_id)
+    pathway_id: Optional[str] = None
+    status: CriterionStatus = CriterionStatus.PENDING
+    created_at: str = field(default_factory=now_utc)
+    updated_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class EvidenceRequirement(Record):
+    c_id: str
+    requirement_text: str
+    evidence_requirement_id: str = field(default_factory=new_id)
+    freshness_requirement: Optional[str] = None
+    scope: Optional[str] = None
+    decision_impact: Optional[str] = None
+    status: str = "pending"
+
+
+@dataclass
+class XCandidate(Record):
+    provider: str
+    capability_name: str
+    capability_summary: str
+    entity_type: str
+    estimated_cost: float
+    x_id: str = field(default_factory=new_id)
+    cost_unit: str = "credit"
+    input_requirements: List[str] = field(default_factory=list)
+    limitations: List[str] = field(default_factory=list)
+    relevance_reason: Optional[str] = None
+
+
+@dataclass
+class XBundle(Record):
+    run_id: str
+    x_ids: List[str]
+    why_this_bundle: str
+    estimated_cost: float
+    execution_order: List[str]
+    bundle_id: str = field(default_factory=new_id)
+    status: ExecutionStatus = ExecutionStatus.PLANNED
+
+
+@dataclass
+class EvidenceRecord(Record):
+    run_id: str
+    x_id: str
+    execution_status: ExecutionStatus
+    raw_result: Dict[str, Any]
+    normalized_result: Dict[str, Any]
+    source: str
+    cost: float
+    e_id: str = field(default_factory=new_id)
+    observed_at: str = field(default_factory=now_utc)
+    limitations: List[str] = field(default_factory=list)
+
+
+@dataclass
+class Assessment(Record):
+    run_id: str
+    c_id: str
+    y_id: str
+    result: AssessmentResult
+    reason: str
+    e_ids: List[str] = field(default_factory=list)
+    assessment_id: str = field(default_factory=new_id)
+    materiality: str = "material"
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class AssuranceDecision(Record):
+    run_id: str
+    action: AssuranceAction
+    current_conclusion: str
+    evidence_basis: List[str]
+    reason: str
+    decision_id: str = field(default_factory=new_id)
+    material_contradictions: List[str] = field(default_factory=list)
+    residual_uncertainty: List[str] = field(default_factory=list)
+    decision_risk: Optional[str] = None
+    next_best_evidence: Optional[str] = None
+    expected_impact_of_more_evidence: Optional[str] = None
+    additional_cost: float = 0.0
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class TransitionEvent(Record):
+    run_id: str
+    from_state: str
+    to_state: str
+    reason: str
+    transition_id: str = field(default_factory=new_id)
+    affected_object_ids: List[str] = field(default_factory=list)
+    cost_delta: float = 0.0
+    decision_author: str = "system"
+    timestamp: str = field(default_factory=now_utc)
