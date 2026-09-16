@@ -260,3 +260,30 @@ class TransitionEvent(Record):
     cost_delta: float = 0.0
     decision_author: str = "system"
     timestamp: str = field(default_factory=now_utc)
+
+
+@dataclass
+class CatalogueCapability(Record):
+    """One normalized, executable capability from the canonical X catalogue."""
+
+    x_id: str
+    canonical_name: str
+    provider: str
+    applies_to: str
+    capability_type: str
+    capability_summary: str
+    estimated_cost: Optional[float]
+    cost_unit: Optional[str]
+    explanation: Optional[str] = None
+    evidence_capabilities: List[str] = field(default_factory=list)
+    typical_output: Optional[str] = None
+    input_requirements: List[str] = field(default_factory=list)
+    limitations: List[str] = field(default_factory=list)
+    geographic_constraints: Optional[str] = None
+    industry_constraints: Optional[str] = None
+    company_type_constraints: Optional[str] = None
+    cost_type: Optional[str] = None
+    cost_is_estimate: bool = False
+    raw_cost: Optional[str] = None
+    source_match_status: Optional[str] = None
+    source_notes: Optional[str] = None
