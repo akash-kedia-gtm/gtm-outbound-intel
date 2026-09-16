@@ -72,6 +72,15 @@ India-based company with a fresh leadership opening is the prospect. Every new
 guided run requires this client context, so reports and evidence do not imply
 that the client itself is being assessed.
 
+## Campaign choice is human-controlled
+
+In guided mode, the reasoning provider proposes several campaign options for a
+specific client and prospect. The full option set is saved first. The operator
+then selects exactly one option; only that frozen selection can create a run.
+For HireVeda, a fresh leadership opening can be one campaign hypothesis, but
+it is not a mandatory system rule: another approved hypothesis, such as an
+expansion-related leadership need, can be selected instead.
+
 ## Canonical X catalogue
 
 The project-owned master catalogue is

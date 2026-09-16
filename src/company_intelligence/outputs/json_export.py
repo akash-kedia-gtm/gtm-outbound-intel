@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Union
 
 from ..schemas import (
-    Assessment, AssuranceDecision, CampaignBrief, CampaignVersion, CapabilityGap, ClientProfile, Company,
+    Assessment, AssuranceDecision, CampaignBrief, CampaignSelection, CampaignVersion, CapabilityGap, ClientProfile, Company,
     Criterion, EvidenceRecord, EvidenceRequirement, Run, XBundle, XCandidate, YQuestion,
 )
 from ..storage import CompanyIntelligenceStore
@@ -19,6 +19,7 @@ def build_run_snapshot(store: CompanyIntelligenceStore, run_id: str) -> Dict[str
     company = _required(store.get(Company, run.company_id), "company")
     campaign = _required(store.get(CampaignVersion, run.campaign_id), "campaign")
     client = store.get(ClientProfile, campaign.client_id) if campaign.client_id else None
+    selection = store.get(CampaignSelection, campaign.selection_id) if campaign.selection_id else None
     questions = store.list_for_run(YQuestion, run_id)
     evidence = store.list_for_run(EvidenceRecord, run_id)
 
@@ -45,6 +46,7 @@ def build_run_snapshot(store: CompanyIntelligenceStore, run_id: str) -> Dict[str
 
     return {
         "client": client.to_dict() if client else None,
+        "campaign_selection": selection.to_dict() if selection else None,
         "company": company.to_dict(),
         "campaign": campaign.to_dict(),
         "campaign_briefs": [item.to_dict() for item in store.list_by(CampaignBrief, "campaign_id", run.campaign_id)],

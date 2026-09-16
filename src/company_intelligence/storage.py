@@ -21,6 +21,7 @@ class CompanyIntelligenceStore:
         schemas.Company: "companies",
         schemas.ClientProfile: "client_profiles",
         schemas.CampaignVersion: "campaign_versions",
+        schemas.CampaignSelection: "campaign_selections",
         schemas.CampaignBrief: "campaign_briefs",
         schemas.Run: "runs",
         schemas.YQuestion: "y_questions",
@@ -54,6 +55,7 @@ class CompanyIntelligenceStore:
             "CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS client_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS campaign_versions (id TEXT PRIMARY KEY, name TEXT NOT NULL, client_id TEXT, payload TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS campaign_selections (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, company_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(client_id) REFERENCES client_profiles(id), FOREIGN KEY(company_id) REFERENCES companies(id))",
             "CREATE TABLE IF NOT EXISTS campaign_briefs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, campaign_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(company_id) REFERENCES companies(id), FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
@@ -201,6 +203,7 @@ class CompanyIntelligenceStore:
             schemas.Company: "company_id",
             schemas.ClientProfile: "client_id",
             schemas.CampaignVersion: "campaign_id",
+            schemas.CampaignSelection: "selection_id",
             schemas.CampaignBrief: "brief_id",
             schemas.Run: "run_id",
             schemas.YQuestion: "y_id",
@@ -223,6 +226,7 @@ class CompanyIntelligenceStore:
         if isinstance(record, schemas.Company): return {"name": payload["name"]}
         if isinstance(record, schemas.ClientProfile): return {"name": payload["name"]}
         if isinstance(record, schemas.CampaignVersion): return {"name": payload["name"], "client_id": payload["client_id"]}
+        if isinstance(record, schemas.CampaignSelection): return {"client_id": payload["client_id"], "company_id": payload["company_id"], "status": payload["status"]}
         if isinstance(record, schemas.CampaignBrief): return {"campaign_id": payload["campaign_id"]}
         if isinstance(record, schemas.Run): return {"company_id": payload["company_id"], "campaign_id": payload["campaign_id"], "status": payload["status"]}
         if isinstance(record, schemas.YQuestion): return {"run_id": payload["run_id"]}

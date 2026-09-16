@@ -138,7 +138,22 @@ class CampaignVersion(Record):
     version: str
     campaign_id: str = field(default_factory=new_id)
     client_id: Optional[str] = None
+    selection_id: Optional[str] = None
     created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class CampaignSelection(Record):
+    """A durable set of campaign options awaiting explicit human convergence."""
+
+    client_id: str
+    company_id: str
+    campaign_options: List[Dict[str, Any]]
+    selection_id: str = field(default_factory=new_id)
+    selected_campaign_name: Optional[str] = None
+    status: str = "proposed"
+    created_at: str = field(default_factory=now_utc)
+    selected_at: Optional[str] = None
 
 
 @dataclass
