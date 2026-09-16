@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Type, TypeVar, Union
 
 from . import schemas
-from .schemas import Record, Run, RunStatus, TransitionEvent
+from .schemas import AssuranceDecision, Record, Run, RunStatus, TransitionEvent
 
 
 T = TypeVar("T", bound=Record)
@@ -124,6 +124,34 @@ class CompanyIntelligenceStore:
         run.updated_at = schemas.now_utc()
         self._replace(run)
         return run
+
+    def update(self, record: T) -> T:
+        """Replace current state for a record while preserving its existing identity."""
+        self._replace(record)
+        return record
+
+    def apply_assurance_decision(self, decision: AssuranceDecision) -> AssuranceDecision:
+        """Persist a decision, update run state, and append its audit transition."""
+        run = self.get(Run, decision.run_id)
+        if run is None:
+            raise ValueError("Cannot decide an unknown run: {}".format(decision.run_id))
+        self.save(decision)
+        previous_status = run.status
+        run.current_assurance_action = decision.action
+        run.updated_at = decision.created_at
+        if decision.action.value.startswith("stop_"):
+            run.status = RunStatus.COMPLETED
+            run.final_outcome = decision.action.value
+            run.completed_at = decision.created_at
+        else:
+            run.status = RunStatus.ACTIVE
+        self._replace(run)
+        self.save(TransitionEvent(
+            run_id=run.run_id, from_state=previous_status.value, to_state=decision.action.value,
+            reason=decision.reason, affected_object_ids=[decision.decision_id],
+            cost_delta=decision.additional_cost, decision_author="assurance_engine",
+        ))
+        return decision
 
     def run_history(self, run_id: str) -> List[TransitionEvent]:
         return self.list_for_run(schemas.TransitionEvent, run_id)
