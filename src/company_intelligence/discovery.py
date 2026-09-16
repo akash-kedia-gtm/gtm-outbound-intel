@@ -116,6 +116,10 @@ def _validate_classification_automation(automation: Dict[str, Any]) -> None:
         raise ValueError("Classification automation is missing: {}".format(", ".join(sorted(missing))))
     if automation["tool"] != "Clay Use AI":
         raise ValueError("Classification automation must use Clay Use AI, not a web-research agent")
+    if automation["use_case"] != "Create or modify content":
+        raise ValueError(
+            "Classification automation must use Clay's 'Create or modify content' use case"
+        )
     if automation["column_reference"] not in automation["prompt"]:
         raise ValueError("Classification prompt must contain the declared Clay column reference")
     schema = automation["output_schema"]

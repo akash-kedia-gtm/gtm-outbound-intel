@@ -16,7 +16,7 @@ def plan_payload():
         "classification_rules": ["Group senior openings by business function."],
         "classification_automation": {
             "tool": "Clay Use AI",
-            "use_case": "Content creation / manipulation",
+            "use_case": "Create or modify content",
             "input_column": "Job Openings",
             "input_requirement": "A structured list containing job titles; a count alone is insufficient.",
             "column_reference": "{{Job Openings}}",
@@ -100,6 +100,20 @@ class CompanyDiscoveryTests(unittest.TestCase):
             input_path = root / "plan.json"
             input_path.write_text(json.dumps(payload))
             with self.assertRaisesRegex(ValueError, "Classification automation is missing: prompt"):
+                create_company_discovery_plan(campaign_path, input_path, root / "output")
+
+    def test_classification_rejects_claygent_use_case(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(CampaignVersion(
+                name="Campaign", hypothesis="Hypothesis", version="v1",
+            ).to_dict()))
+            payload = plan_payload()
+            payload["classification_automation"]["use_case"] = "Web research (Claygent)"
+            input_path = root / "plan.json"
+            input_path.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "Create or modify content"):
                 create_company_discovery_plan(campaign_path, input_path, root / "output")
 
     def test_credit_cap_is_enforced_before_operator_plan_is_created(self):
