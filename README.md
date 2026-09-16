@@ -33,6 +33,15 @@ PYTHONPATH=src python3 -m company_intelligence demo --output-dir outputs/company
 It creates a local SQLite database, a JSON run export, and a human-readable
 Markdown report. The demo uses controlled mock facts and is not live company research.
 
+Run the controlled assurance benchmarks with:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence benchmarks --output-dir outputs/company_intelligence_benchmarks
+```
+
+They exercise every permitted outcome—continue, reasonable assurance,
+unresolved, and negative assurance—and create an auditable output for each.
+
 The existing HireVeda prototype files remain in place and are not used by this
 new package.
 
