@@ -25,6 +25,8 @@ class CompanyIntelligenceStore:
         schemas.YQuestion: "y_questions",
         schemas.Criterion: "criteria",
         schemas.EvidenceRequirement: "evidence_requirements",
+        schemas.KnownFact: "known_facts",
+        schemas.KnownFactCoverage: "known_fact_coverages",
         schemas.XCandidate: "x_candidates",
         schemas.XBundle: "x_bundles",
         schemas.CapabilityGap: "capability_gaps",
@@ -55,6 +57,8 @@ class CompanyIntelligenceStore:
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
             "CREATE TABLE IF NOT EXISTS criteria (id TEXT PRIMARY KEY, y_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(y_id) REFERENCES y_questions(id))",
             "CREATE TABLE IF NOT EXISTS evidence_requirements (id TEXT PRIMARY KEY, c_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(c_id) REFERENCES criteria(id))",
+            "CREATE TABLE IF NOT EXISTS known_facts (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, fact_key TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
+            "CREATE TABLE IF NOT EXISTS known_fact_coverages (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, evidence_requirement_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(evidence_requirement_id) REFERENCES evidence_requirements(id))",
             "CREATE TABLE IF NOT EXISTS x_candidates (id TEXT PRIMARY KEY, provider TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS x_bundles (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
             "CREATE TABLE IF NOT EXISTS capability_gaps (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, evidence_requirement_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(evidence_requirement_id) REFERENCES evidence_requirements(id))",
@@ -91,7 +95,7 @@ class CompanyIntelligenceStore:
 
     def list_for_run(self, record_type: Type[T], run_id: str) -> List[T]:
         table = self._TABLES[record_type]
-        if record_type not in {schemas.YQuestion, schemas.XBundle, schemas.CapabilityGap, schemas.EvidenceRecord, schemas.Assessment, schemas.AssuranceDecision, schemas.TransitionEvent}:
+        if record_type not in {schemas.YQuestion, schemas.KnownFact, schemas.KnownFactCoverage, schemas.XBundle, schemas.CapabilityGap, schemas.EvidenceRecord, schemas.Assessment, schemas.AssuranceDecision, schemas.TransitionEvent}:
             raise ValueError("{} is not directly owned by a run".format(record_type.__name__))
         with self._connection() as connection:
             rows = connection.execute("SELECT payload FROM {} WHERE run_id = ? ORDER BY rowid".format(table), (run_id,)).fetchall()
@@ -194,6 +198,8 @@ class CompanyIntelligenceStore:
             schemas.YQuestion: "y_id",
             schemas.Criterion: "c_id",
             schemas.EvidenceRequirement: "evidence_requirement_id",
+            schemas.KnownFact: "fact_id",
+            schemas.KnownFactCoverage: "coverage_id",
             schemas.XCandidate: "x_id",
             schemas.XBundle: "bundle_id",
             schemas.CapabilityGap: "gap_id",
@@ -213,6 +219,8 @@ class CompanyIntelligenceStore:
         if isinstance(record, schemas.YQuestion): return {"run_id": payload["run_id"]}
         if isinstance(record, schemas.Criterion): return {"y_id": payload["y_id"]}
         if isinstance(record, schemas.EvidenceRequirement): return {"c_id": payload["c_id"]}
+        if isinstance(record, schemas.KnownFact): return {"run_id": payload["run_id"], "fact_key": payload["fact_key"]}
+        if isinstance(record, schemas.KnownFactCoverage): return {"run_id": payload["run_id"], "evidence_requirement_id": payload["evidence_requirement_id"]}
         if isinstance(record, schemas.XCandidate): return {"provider": payload["provider"]}
         if isinstance(record, schemas.XBundle): return {"run_id": payload["run_id"], "status": payload["status"]}
         if isinstance(record, schemas.CapabilityGap): return {"run_id": payload["run_id"], "evidence_requirement_id": payload["evidence_requirement_id"]}

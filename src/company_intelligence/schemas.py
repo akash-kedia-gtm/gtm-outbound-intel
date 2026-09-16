@@ -196,6 +196,30 @@ class EvidenceRequirement(Record):
 
 
 @dataclass
+class KnownFact(Record):
+    """A low-cost, already-known company fact kept separate from newly executed evidence."""
+
+    run_id: str
+    fact_key: str
+    value: Dict[str, Any]
+    source: str
+    fact_id: str = field(default_factory=new_id)
+    observed_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class KnownFactCoverage(Record):
+    """Explains why an evidence requirement was satisfied without a new X execution."""
+
+    run_id: str
+    evidence_requirement_id: str
+    fact_ids: List[str]
+    reason: str
+    coverage_id: str = field(default_factory=new_id)
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
 class XCandidate(Record):
     provider: str
     capability_name: str

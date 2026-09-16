@@ -40,6 +40,7 @@ class XBundlePlanner:
         entity_type: str,
         candidate_x_ids: Iterable[str],
         proposal: Optional[BundleProposal],
+        available_inputs: Iterable[str] = (),
     ) -> BundlePlanningOutcome:
         candidates = list(candidate_x_ids)
         if not candidates:
@@ -62,7 +63,7 @@ class XBundlePlanner:
         if unknown:
             raise ValueError("Bundle selected X IDs outside the candidate set: {}".format(", ".join(sorted(unknown))))
 
-        selected = [self._valid_capability(x_id, entity_type) for x_id in proposal.x_ids]
+        selected = [self._valid_capability(x_id, entity_type, available_inputs) for x_id in proposal.x_ids]
         if any(item.estimated_cost is None for item in selected):
             raise ValueError("Every selected X must have a known estimated cost")
         estimated_cost = sum(item.estimated_cost for item in selected if item.estimated_cost is not None)
@@ -76,10 +77,14 @@ class XBundlePlanner:
             estimated_cost=estimated_cost, execution_order=proposal.execution_order,
         ))
 
-    def _valid_capability(self, x_id: str, entity_type: str) -> CatalogueCapability:
+    def _valid_capability(self, x_id: str, entity_type: str, available_inputs: Iterable[str]) -> CatalogueCapability:
         capability = self.catalogue_by_id.get(x_id)
         if capability is None:
             raise ValueError("Unknown X ID: {}".format(x_id))
         if capability.applies_to.casefold() != entity_type.casefold():
             raise ValueError("X ID {} applies to {}, not {}".format(x_id, capability.applies_to, entity_type))
+        available = {value.casefold() for value in available_inputs}
+        required = {value.casefold() for value in capability.input_requirements}
+        if available and not required.issubset(available):
+            raise ValueError("X ID {} has unmet input requirements".format(x_id))
         return capability

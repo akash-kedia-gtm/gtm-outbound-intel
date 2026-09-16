@@ -16,6 +16,7 @@ class HardFilters:
     entity_type: str
     capability_types: Sequence[str] = field(default_factory=tuple)
     max_estimated_cost: Optional[float] = None
+    available_inputs: Sequence[str] = field(default_factory=tuple)
 
 
 class SimilarityScorer(Protocol):
@@ -57,6 +58,11 @@ class CatalogueRetriever:
             return False
         if filters.capability_types and capability.capability_type not in filters.capability_types:
             return False
+        if filters.available_inputs:
+            available = {value.casefold() for value in filters.available_inputs}
+            required = {value.casefold() for value in capability.input_requirements}
+            if not required.issubset(available):
+                return False
         return not (filters.max_estimated_cost is not None and
                     capability.estimated_cost is not None and
                     capability.estimated_cost > filters.max_estimated_cost)

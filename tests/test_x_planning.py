@@ -4,11 +4,11 @@ from company_intelligence.reasoning.x_planning import BundleProposal, XBundlePla
 from company_intelligence.schemas import CatalogueCapability, EvidenceRequirement, Run
 
 
-def capability(x_id, applies_to="Company", cost=1.0):
+def capability(x_id, applies_to="Company", cost=1.0, input_requirements=None):
     return CatalogueCapability(
         x_id=x_id, canonical_name=x_id, provider="Mock", applies_to=applies_to,
         capability_type="search", capability_summary="Test capability", estimated_cost=cost,
-        cost_unit="credits_per_row",
+        cost_unit="credits_per_row", input_requirements=input_requirements or [],
     )
 
 
@@ -50,4 +50,12 @@ class XBundlePlanningTests(unittest.TestCase):
             person_planner.plan(
                 self.run, self.requirement, "Company", ["X-person"],
                 BundleProposal(["X-person"], "Wrong scope", ["X-person"]),
+            )
+
+    def test_missing_prerequisite_is_rejected(self):
+        planner = XBundlePlanner([capability("X-domain", input_requirements=["company domain"])])
+        with self.assertRaisesRegex(ValueError, "unmet input requirements"):
+            planner.plan(
+                self.run, self.requirement, "Company", ["X-domain"],
+                BundleProposal(["X-domain"], "Needs domain", ["X-domain"]), available_inputs=["company name"],
             )
