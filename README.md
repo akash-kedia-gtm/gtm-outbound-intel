@@ -4,7 +4,7 @@ This repository currently contains the first working checkpoint of the
 **Company Intelligence** engine. It establishes and demonstrates the durable
 records, catalogue layer, controlled evidence path, and decision loop:
 
-`Company -> Campaign -> Run -> Y -> C -> Evidence Requirement -> X -> E -> Assessment -> Assurance`
+`Client / Seller -> Campaign -> Prospect Company -> Run -> Y -> C -> Evidence Requirement -> X -> E -> Assessment -> Assurance`
 
 It also records every material run-state change as a transition event. The
 implementation deliberately does not include People Intelligence, signals,
@@ -62,6 +62,15 @@ an assessment: it records a change in the route of inquiry, not a new fact.
 
 The existing HireVeda prototype files remain in place and are not used by this
 new package.
+
+## Client and prospect boundary
+
+The system is operated by a GTM engineer for a client/seller. The client owns
+the offer and campaign; the prospect company is the company being evaluated as
+a potential buyer. For example, HireVeda is the client/seller and an
+India-based company with a fresh leadership opening is the prospect. Every new
+guided run requires this client context, so reports and evidence do not imply
+that the client itself is being assessed.
 
 ## Canonical X catalogue
 

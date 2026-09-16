@@ -8,7 +8,7 @@ from urllib.parse import urlparse, urlunparse
 
 from .reasoning.contracts import CampaignProposal
 from .schemas import (
-    CampaignBrief, CampaignVersion, Company, EvidenceRequirement, KnownFact,
+    CampaignBrief, CampaignVersion, ClientProfile, Company, EvidenceRequirement, KnownFact,
     KnownFactCoverage, Run, RunStatus, TransitionEvent,
 )
 from .storage import CompanyIntelligenceStore
@@ -21,6 +21,16 @@ class CompanyInput:
     budget: float
     entity_type: str = "company"
     trigger_type: str = "manual"
+
+
+@dataclass
+class ClientInput:
+    """Seller context that must be distinct from the prospective buyer company."""
+
+    client_name: str
+    client_url: str
+    offer_summary: str
+    approved_proof_points: List[str] = None
 
 
 @dataclass
@@ -49,13 +59,36 @@ def validate_company_input(value: CompanyInput) -> ValidatedCompanyInput:
     return ValidatedCompanyInput(value.company_name.strip(), normalized_url, value.budget, value.entity_type, value.trigger_type)
 
 
+def validate_client_input(value: ClientInput) -> ClientInput:
+    if not value.client_name.strip():
+        raise ValueError("client_name is required")
+    if not value.offer_summary.strip():
+        raise ValueError("offer_summary is required")
+    parsed = urlparse(value.client_url.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("client_url must be an absolute http(s) URL")
+    return ClientInput(
+        value.client_name.strip(),
+        urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), "", "", "")),
+        value.offer_summary.strip(), list(value.approved_proof_points or []),
+    )
+
+
 def create_guided_run(
-    store: CompanyIntelligenceStore, company_input: CompanyInput, selected_campaign: CampaignProposal
+    store: CompanyIntelligenceStore, client_input: ClientInput, company_input: CompanyInput,
+    selected_campaign: CampaignProposal,
 ) -> Run:
-    """Persist a human-selected campaign as the active run; no campaign is selected automatically."""
+    """Persist a client-owned campaign against one prospective buyer company."""
+    client = validate_client_input(client_input)
     validated = validate_company_input(company_input)
+    seller = store.save(ClientProfile(
+        client.client_name, client.client_url, client.offer_summary,
+        approved_proof_points=client.approved_proof_points or [],
+    ))
     company = store.save(Company(validated.company_name, validated.company_url))
-    campaign = store.save(CampaignVersion(selected_campaign.name, selected_campaign.hypothesis, "v1"))
+    campaign = store.save(CampaignVersion(
+        selected_campaign.name, selected_campaign.hypothesis, "v1", client_id=seller.client_id,
+    ))
     store.save(CampaignBrief(
         campaign_id=campaign.campaign_id, product_offer=selected_campaign.product_offer,
         target_company_context=selected_campaign.target_company_context, objective=selected_campaign.objective,
@@ -65,7 +98,7 @@ def create_guided_run(
     run = store.save(Run(company.company_id, campaign.campaign_id, validated.budget))
     store.record_transition(TransitionEvent(
         run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
-        reason="Validated company input and human-selected campaign recorded.", decision_author="human",
+        reason="Validated prospect input and human-selected client campaign recorded.", decision_author="human",
     ), next_status=RunStatus.ACTIVE)
     return store.get(Run, run.run_id)
 

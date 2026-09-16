@@ -11,6 +11,7 @@ from ..storage import CompanyIntelligenceStore
 
 def render_markdown_report(snapshot: Dict[str, Any]) -> str:
     company = snapshot["company"]
+    client = snapshot.get("client")
     campaign = snapshot["campaign"]
     run = snapshot["run"]
     decision = snapshot["assurance_decisions"][-1] if snapshot["assurance_decisions"] else None
@@ -19,8 +20,9 @@ def render_markdown_report(snapshot: Dict[str, Any]) -> str:
         "",
         "## Run",
         "",
-        "- Company: {}".format(company["name"]),
-        "- Website: {}".format(company["website_url"]),
+        "- Client / seller: {}".format(client["name"] if client else "Not recorded (legacy run)"),
+        "- Prospect company: {}".format(company["name"]),
+        "- Prospect website: {}".format(company["website_url"]),
         "- Campaign: {} ({})".format(campaign["name"], campaign["version"]),
         "- Run status: {}".format(run["status"]),
         "- Budget used: {} of {}".format(run["budget_used"], run["budget"]),

@@ -19,6 +19,7 @@ class CompanyIntelligenceStore:
 
     _TABLES: Dict[Type[Record], str] = {
         schemas.Company: "companies",
+        schemas.ClientProfile: "client_profiles",
         schemas.CampaignVersion: "campaign_versions",
         schemas.CampaignBrief: "campaign_briefs",
         schemas.Run: "runs",
@@ -51,7 +52,8 @@ class CompanyIntelligenceStore:
         """Create the minimal relational index plus canonical JSON payloads."""
         statements = [
             "CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
-            "CREATE TABLE IF NOT EXISTS campaign_versions (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS client_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS campaign_versions (id TEXT PRIMARY KEY, name TEXT NOT NULL, client_id TEXT, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS campaign_briefs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, campaign_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(company_id) REFERENCES companies(id), FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
@@ -71,6 +73,10 @@ class CompanyIntelligenceStore:
         with self._connection() as connection:
             for statement in statements:
                 connection.execute(statement)
+            campaign_columns = {row["name"] for row in connection.execute("PRAGMA table_info(campaign_versions)")}
+            if "client_id" not in campaign_columns:
+                connection.execute("ALTER TABLE campaign_versions ADD COLUMN client_id TEXT")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_campaign_versions_client ON campaign_versions(client_id)")
 
     def save(self, record: T) -> T:
         """Persist one contract; duplicate IDs are rejected rather than overwritten."""
@@ -105,6 +111,7 @@ class CompanyIntelligenceStore:
         """Read related records through a supported relational field."""
         table = self._TABLES[record_type]
         allowed_fields = {
+            schemas.CampaignVersion: {"client_id"},
             schemas.CampaignBrief: {"campaign_id"},
             schemas.Criterion: {"y_id"},
             schemas.EvidenceRequirement: {"c_id"},
@@ -192,6 +199,7 @@ class CompanyIntelligenceStore:
     def _identifier(record: Record) -> str:
         names = {
             schemas.Company: "company_id",
+            schemas.ClientProfile: "client_id",
             schemas.CampaignVersion: "campaign_id",
             schemas.CampaignBrief: "brief_id",
             schemas.Run: "run_id",
@@ -213,7 +221,8 @@ class CompanyIntelligenceStore:
     @staticmethod
     def _index_columns(record: Record, payload: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(record, schemas.Company): return {"name": payload["name"]}
-        if isinstance(record, schemas.CampaignVersion): return {"name": payload["name"]}
+        if isinstance(record, schemas.ClientProfile): return {"name": payload["name"]}
+        if isinstance(record, schemas.CampaignVersion): return {"name": payload["name"], "client_id": payload["client_id"]}
         if isinstance(record, schemas.CampaignBrief): return {"campaign_id": payload["campaign_id"]}
         if isinstance(record, schemas.Run): return {"company_id": payload["company_id"], "campaign_id": payload["campaign_id"], "status": payload["status"]}
         if isinstance(record, schemas.YQuestion): return {"run_id": payload["run_id"]}

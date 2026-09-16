@@ -14,7 +14,7 @@ from .execution import AssessmentProposal, EvidenceAssessmentService, EvidenceEx
 from .outputs import build_run_snapshot, write_markdown_report, write_run_json
 from .reasoning.assurance import AssuranceEngine, AssuranceProposal, ReevaluationProposal, StateReevaluationService
 from .schemas import (
-    AssuranceAction, AssessmentResult, CampaignVersion, Company, Criterion, CriterionRole,
+    AssuranceAction, AssessmentResult, CampaignVersion, ClientProfile, Company, Criterion, CriterionRole,
     CriterionStatus, EvidenceRecord, ExecutionStatus, QuestionStatus, Run, XCandidate, YQuestion,
 )
 from .storage import CompanyIntelligenceStore
@@ -80,8 +80,11 @@ def _scenario(assessment_result, question_status, criterion_status, response, as
 
 def _execute_scenario(output_directory: Path, configuration):
     store = CompanyIntelligenceStore(output_directory / "run.sqlite")
+    client = store.save(ClientProfile(
+        "Benchmark seller", "https://seller.example", "Controlled benchmark offer.",
+    ))
     company = store.save(Company("Benchmark Acme", "https://acme.example"))
-    campaign = store.save(CampaignVersion("API testing", "API need", "benchmark-v1"))
+    campaign = store.save(CampaignVersion("API testing", "API need", "benchmark-v1", client_id=client.client_id))
     run = store.save(Run(company.company_id, campaign.campaign_id, budget=10))
     question = store.save(YQuestion(run.run_id, "Is API work active?", "Required for the campaign."))
     criterion = store.save(Criterion(question.y_id, "Recent API activity exists.", "Observable campaign condition.", CriterionRole.REQUIRED))

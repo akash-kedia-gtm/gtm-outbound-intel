@@ -109,9 +109,24 @@ class Record:
 
 @dataclass
 class Company(Record):
+    """A prospective buyer company being evaluated for the client's campaign."""
+
     name: str
     website_url: str
     company_id: str = field(default_factory=new_id)
+    created_at: str = field(default_factory=now_utc)
+    updated_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class ClientProfile(Record):
+    """The seller/client whose GTM motion this system is operating."""
+
+    name: str
+    website_url: str
+    offer_summary: str
+    client_id: str = field(default_factory=new_id)
+    approved_proof_points: List[str] = field(default_factory=list)
     created_at: str = field(default_factory=now_utc)
     updated_at: str = field(default_factory=now_utc)
 
@@ -122,6 +137,7 @@ class CampaignVersion(Record):
     hypothesis: str
     version: str
     campaign_id: str = field(default_factory=new_id)
+    client_id: Optional[str] = None
     created_at: str = field(default_factory=now_utc)
 
 

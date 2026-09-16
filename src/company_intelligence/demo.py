@@ -14,7 +14,7 @@ from .reasoning.assurance import AssuranceEngine, AssuranceProposal, Reevaluatio
 from .reasoning.contracts import CampaignProposal, CriterionDraft, EvidenceRequirementDraft, YQuestionDraft
 from .reasoning.planning import DecisionSetBuilder, StaticReasoningProvider
 from .schemas import (
-    AssuranceAction, AssessmentResult, CampaignBrief, CampaignVersion, CatalogueCapability, Company,
+    AssuranceAction, AssessmentResult, CampaignBrief, CampaignVersion, CatalogueCapability, ClientProfile, Company,
     CriterionRole, CriterionStatus, ExecutionStatus, QuestionStatus, Run, XCandidate,
 )
 from .storage import CompanyIntelligenceStore
@@ -24,8 +24,13 @@ def run_demo(output_directory: Union[Path, str]) -> Dict[str, Path]:
     """Create one transparent mock run; it does not make live research claims."""
     output_directory = Path(output_directory)
     store = CompanyIntelligenceStore(output_directory / "company_intelligence_demo.sqlite")
+    client = store.save(ClientProfile(
+        "HireVeda", "https://hireveda.example", "Executive search for consequential leadership hires.",
+    ))
     company = store.save(Company("Acme", "https://acme.example"))
-    campaign = store.save(CampaignVersion("API testing", "Acme has a material API testing need.", "v1"))
+    campaign = store.save(CampaignVersion(
+        "API testing", "Acme has a material API testing need.", "v1", client_id=client.client_id,
+    ))
     store.save(CampaignBrief(
         campaign.campaign_id, "API testing platform", "Software company", "Prioritize relevant accounts",
         "Whether campaign fit is plausible", "Material API testing need", exclusions=["People Intelligence"],

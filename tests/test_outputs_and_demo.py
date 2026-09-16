@@ -14,6 +14,7 @@ class OutputsAndDemoTests(unittest.TestCase):
             report = outputs["report"].read_text()
 
             self.assertTrue(outputs["database"].exists())
+            self.assertEqual(snapshot["client"]["name"], "HireVeda")
             self.assertEqual(snapshot["company"]["name"], "Acme")
             self.assertEqual(snapshot["run"]["final_outcome"], "stop_reasonable_assurance")
             self.assertEqual(snapshot["evidence"][0]["normalized_result"], {"public_api_release": True})
