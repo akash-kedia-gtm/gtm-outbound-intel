@@ -116,6 +116,12 @@ Clay Use AI setup: source column, run condition, copy-paste prompt, structured
 output schema, human-review rule, and a separate AI-cost note. A vague
 instruction such as "classify with AI" is rejected before the plan is created.
 
+The dated Clay Use AI pricing reference is stored at
+`data/catalogue/Clay_Use_AI_Model_Costs_2026-09-16.json`. It preserves the 41
+model options and per-row prices observed by the operator on 2026-09-16.
+Future plans must use exact model names from this snapshot and should reconfirm
+the live Clay price before a scaled run.
+
 ## Manual Clay loop
 
 The system can render a Manual Clay Operator Plan from an approved evidence
