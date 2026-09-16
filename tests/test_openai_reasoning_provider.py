@@ -1,6 +1,6 @@
 import unittest
 
-from company_intelligence.reasoning.contracts import CampaignIntent, CampaignProposal, YQuestionDraft
+from company_intelligence.reasoning.contracts import CampaignIntent, CampaignProposal, ClientCampaignContext, YQuestionDraft
 from company_intelligence.reasoning.openai_provider import ModelResponseError, OpenAIReasoningProvider
 from company_intelligence.schemas import CriterionRole
 
@@ -32,7 +32,8 @@ class OpenAIReasoningProviderTests(unittest.TestCase):
         self.provider = OpenAIReasoningProvider(self.client, "configured-model")
 
     def test_live_provider_maps_strict_json_into_existing_drafts(self):
-        campaign = self.provider.propose_campaigns("Acme", "https://acme.example", CampaignIntent())[0]
+        campaign = self.provider.propose_campaigns(
+            ClientCampaignContext("HireVeda", "https://hireveda.example", "Executive search"), CampaignIntent())[0]
         question = self.provider.generate_y_questions(campaign)[0]
         criterion = self.provider.generate_criteria(campaign, question)[0]
         requirement = self.provider.generate_evidence_requirements(campaign, criterion)[0]

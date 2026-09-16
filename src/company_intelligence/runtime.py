@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Iterable, List, Optional
 from urllib.parse import urlparse, urlunparse
 
-from .reasoning.contracts import CampaignIntent, CampaignProposal, ReasoningProvider
+from .reasoning.contracts import CampaignIntent, CampaignProposal, ClientCampaignContext, ReasoningProvider
 from .reasoning.planning import DecisionSetBuilder
 from .schemas import (
     CampaignBrief, CampaignSelection, CampaignVersion, ClientProfile, Company, EvidenceRequirement, KnownFact,
@@ -111,29 +111,25 @@ class CampaignSelectionService:
         self.store = store
         self.builder = DecisionSetBuilder(provider)
 
-    def propose(
-        self, client_input: ClientInput, company_input: CompanyInput, intent: CampaignIntent
-    ) -> CampaignSelection:
+    def propose(self, client_input: ClientInput, intent: CampaignIntent) -> CampaignSelection:
         client = validate_client_input(client_input)
-        prospect = validate_company_input(company_input)
         seller = self.store.save(ClientProfile(
             client.client_name, client.client_url, client.offer_summary,
             approved_proof_points=client.approved_proof_points or [],
         ))
-        company = self.store.save(Company(prospect.company_name, prospect.company_url))
-        options = self.builder.propose_campaigns(company.name, company.website_url, intent)
+        options = self.builder.propose_campaigns(ClientCampaignContext(
+            seller.name, seller.website_url, seller.offer_summary, seller.approved_proof_points,
+        ), intent)
         return self.store.save(CampaignSelection(
-            seller.client_id, company.company_id, [asdict(option) for option in options],
+            seller.client_id, [asdict(option) for option in options],
         ))
 
-    def choose(self, selection_id: str, campaign_name: str, budget: float) -> Run:
+    def choose(self, selection_id: str, campaign_name: str) -> CampaignVersion:
         selection = self.store.get(CampaignSelection, selection_id)
         if selection is None:
             raise ValueError("Unknown campaign selection")
         if selection.status != "proposed":
             raise ValueError("A campaign has already been selected for this option set")
-        if budget < 0:
-            raise ValueError("budget cannot be negative")
         option = next((item for item in selection.campaign_options if item["name"].casefold() == campaign_name.casefold()), None)
         if option is None:
             raise ValueError("Selected campaign must be one of the proposed options")
@@ -148,17 +144,26 @@ class CampaignSelectionService:
             company_decision=proposal.company_decision, prediction_target=proposal.prediction_target,
             exclusions=proposal.exclusions,
         ))
-        run = self.store.save(Run(selection.company_id, campaign.campaign_id, budget))
         selection.selected_campaign_name = proposal.name
         selection.status = "selected"
-        selection.selected_at = run.started_at
+        selection.selected_at = campaign.created_at
         self.store.update(selection)
-        self.store.record_transition(TransitionEvent(
-            run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
-            reason="Human selected '{}' from a stored campaign option set.".format(proposal.name),
-            affected_object_ids=[selection.selection_id, campaign.campaign_id], decision_author="human",
-        ), next_status=RunStatus.ACTIVE)
-        return self.store.get(Run, run.run_id)
+        return campaign
+
+
+def start_prospect_run(store: CompanyIntelligenceStore, campaign_id: str, company_input: CompanyInput) -> Run:
+    """Begin account-level Company Intelligence only after a campaign was selected."""
+    campaign = store.get(CampaignVersion, campaign_id)
+    if campaign is None:
+        raise ValueError("Unknown selected campaign")
+    validated = validate_company_input(company_input)
+    company = store.save(Company(validated.company_name, validated.company_url))
+    run = store.save(Run(company.company_id, campaign.campaign_id, validated.budget))
+    store.record_transition(TransitionEvent(
+        run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
+        reason="Selected client campaign attached to a validated prospect company.", decision_author="human",
+    ), next_status=RunStatus.ACTIVE)
+    return store.get(Run, run.run_id)
 
 
 class KnownFactSubtractionService:

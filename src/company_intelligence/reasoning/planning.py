@@ -6,7 +6,7 @@ from typing import Dict, Iterable, List
 
 from ..schemas import Criterion, EvidenceRequirement, YQuestion
 from .contracts import (
-    CampaignIntent, CampaignProposal, CriterionDraft, DecisionSet,
+    CampaignIntent, CampaignProposal, ClientCampaignContext, CriterionDraft, DecisionSet,
     EvidenceRequirementDraft, ReasoningProvider, YQuestionDraft,
 )
 
@@ -17,8 +17,8 @@ class DecisionSetBuilder:
     def __init__(self, provider: ReasoningProvider) -> None:
         self.provider = provider
 
-    def propose_campaigns(self, company_name: str, company_url: str, intent: CampaignIntent) -> List[CampaignProposal]:
-        proposals = self.provider.propose_campaigns(company_name, company_url, intent)
+    def propose_campaigns(self, context: ClientCampaignContext, intent: CampaignIntent) -> List[CampaignProposal]:
+        proposals = self.provider.propose_campaigns(context, intent)
         if not proposals:
             raise ValueError("Reasoning provider returned no campaign proposals")
         names = [proposal.name.casefold() for proposal in proposals]
@@ -77,7 +77,7 @@ class StaticReasoningProvider:
         self.criteria_by_question = criteria_by_question
         self.requirements_by_criterion = requirements_by_criterion
 
-    def propose_campaigns(self, company_name: str, company_url: str, intent: CampaignIntent) -> List[CampaignProposal]:
+    def propose_campaigns(self, context: ClientCampaignContext, intent: CampaignIntent) -> List[CampaignProposal]:
         return self.campaigns
 
     def generate_y_questions(self, campaign: CampaignProposal) -> List[YQuestionDraft]:

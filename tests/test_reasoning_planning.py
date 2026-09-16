@@ -1,7 +1,7 @@
 import unittest
 
 from company_intelligence.reasoning.contracts import (
-    CampaignIntent, CampaignProposal, CriterionDraft, EvidenceRequirementDraft,
+    CampaignIntent, CampaignProposal, ClientCampaignContext, CriterionDraft, EvidenceRequirementDraft,
     YQuestionDraft,
 )
 from company_intelligence.reasoning.planning import DecisionSetBuilder, StaticReasoningProvider
@@ -37,7 +37,8 @@ class ReasoningPlanningTests(unittest.TestCase):
         self.builder = DecisionSetBuilder(provider)
 
     def test_campaign_options_remain_available_for_human_selection(self):
-        options = self.builder.propose_campaigns("Acme", "https://acme.example", CampaignIntent())
+        options = self.builder.propose_campaigns(
+            ClientCampaignContext("HireVeda", "https://hireveda.example", "Executive search"), CampaignIntent())
         self.assertEqual(options, [self.campaign])
 
     def test_selected_campaign_becomes_connected_decision_set(self):

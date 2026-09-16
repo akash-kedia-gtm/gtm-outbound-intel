@@ -18,6 +18,16 @@ class CampaignIntent:
 
 
 @dataclass
+class ClientCampaignContext:
+    """The seller's approved context used before any prospect is evaluated."""
+
+    client_name: str
+    client_url: str
+    offer_summary: str
+    approved_proof_points: List[str] = field(default_factory=list)
+
+
+@dataclass
 class CampaignProposal:
     """A candidate campaign; the human must select one before a run proceeds."""
 
@@ -58,7 +68,7 @@ class EvidenceRequirementDraft:
 class ReasoningProvider(Protocol):
     """LLM adapters implement judgment; this protocol prevents them from storing data."""
 
-    def propose_campaigns(self, company_name: str, company_url: str, intent: CampaignIntent) -> List[CampaignProposal]:
+    def propose_campaigns(self, context: ClientCampaignContext, intent: CampaignIntent) -> List[CampaignProposal]:
         ...
 
     def generate_y_questions(self, campaign: CampaignProposal) -> List[YQuestionDraft]:

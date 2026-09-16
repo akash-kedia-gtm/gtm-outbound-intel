@@ -147,9 +147,9 @@ class CampaignSelection(Record):
     """A durable set of campaign options awaiting explicit human convergence."""
 
     client_id: str
-    company_id: str
     campaign_options: List[Dict[str, Any]]
     selection_id: str = field(default_factory=new_id)
+    company_id: Optional[str] = None
     selected_campaign_name: Optional[str] = None
     status: str = "proposed"
     created_at: str = field(default_factory=now_utc)

@@ -55,7 +55,7 @@ class CompanyIntelligenceStore:
             "CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS client_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS campaign_versions (id TEXT PRIMARY KEY, name TEXT NOT NULL, client_id TEXT, payload TEXT NOT NULL)",
-            "CREATE TABLE IF NOT EXISTS campaign_selections (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, company_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(client_id) REFERENCES client_profiles(id), FOREIGN KEY(company_id) REFERENCES companies(id))",
+            "CREATE TABLE IF NOT EXISTS campaign_selections (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, company_id TEXT, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(client_id) REFERENCES client_profiles(id), FOREIGN KEY(company_id) REFERENCES companies(id))",
             "CREATE TABLE IF NOT EXISTS campaign_briefs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, campaign_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(company_id) REFERENCES companies(id), FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
@@ -79,6 +79,19 @@ class CompanyIntelligenceStore:
             if "client_id" not in campaign_columns:
                 connection.execute("ALTER TABLE campaign_versions ADD COLUMN client_id TEXT")
             connection.execute("CREATE INDEX IF NOT EXISTS idx_campaign_versions_client ON campaign_versions(client_id)")
+            selection_columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(campaign_selections)")}
+            if selection_columns.get("company_id") and selection_columns["company_id"]["notnull"]:
+                connection.execute(
+                    "CREATE TABLE campaign_selections_migrating (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, "
+                    "company_id TEXT, status TEXT NOT NULL, payload TEXT NOT NULL, "
+                    "FOREIGN KEY(client_id) REFERENCES client_profiles(id), FOREIGN KEY(company_id) REFERENCES companies(id))"
+                )
+                connection.execute(
+                    "INSERT INTO campaign_selections_migrating (id, client_id, company_id, status, payload) "
+                    "SELECT id, client_id, company_id, status, payload FROM campaign_selections"
+                )
+                connection.execute("DROP TABLE campaign_selections")
+                connection.execute("ALTER TABLE campaign_selections_migrating RENAME TO campaign_selections")
 
     def save(self, record: T) -> T:
         """Persist one contract; duplicate IDs are rejected rather than overwritten."""

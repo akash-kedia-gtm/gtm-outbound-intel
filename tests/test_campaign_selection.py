@@ -4,7 +4,7 @@ from pathlib import Path
 
 from company_intelligence.reasoning.contracts import CampaignIntent, CampaignProposal
 from company_intelligence.reasoning.planning import StaticReasoningProvider
-from company_intelligence.runtime import CampaignSelectionService, ClientInput, CompanyInput
+from company_intelligence.runtime import CampaignSelectionService, ClientInput, CompanyInput, start_prospect_run
 from company_intelligence.schemas import CampaignSelection, CampaignVersion, Run
 from company_intelligence.storage import CompanyIntelligenceStore
 
@@ -30,28 +30,28 @@ class CampaignSelectionTests(unittest.TestCase):
     def test_operator_selects_one_stored_option_before_a_run_is_created(self):
         selection = self.service.propose(
             ClientInput("HireVeda", "https://hireveda.example", "Executive search"),
-            CompanyInput("Prospect Co", "https://prospect.example", 8),
             CampaignIntent(product_offer="Executive search", objective="Find qualified prospects"),
         )
         self.assertEqual(selection.status, "proposed")
+        self.assertIsNone(selection.company_id)
         self.assertEqual([item["name"] for item in selection.campaign_options],
                          ["Fresh leadership opening", "Expansion pressure"])
         self.assertIsNone(self.store.get(Run, selection.selection_id))
 
-        run = self.service.choose(selection.selection_id, "Expansion pressure", 8)
+        campaign = self.service.choose(selection.selection_id, "Expansion pressure")
         saved_selection = self.store.get(CampaignSelection, selection.selection_id)
-        campaign = self.store.get(CampaignVersion, run.campaign_id)
         self.assertEqual(saved_selection.selected_campaign_name, "Expansion pressure")
         self.assertEqual(campaign.selection_id, selection.selection_id)
+        run = start_prospect_run(self.store, campaign.campaign_id, CompanyInput("Prospect Co", "https://prospect.example", 8))
         self.assertEqual(run.status.value, "active")
 
     def test_operator_cannot_select_an_unproposed_campaign_or_select_twice(self):
         selection = self.service.propose(
             ClientInput("HireVeda", "https://hireveda.example", "Executive search"),
-            CompanyInput("Prospect Co", "https://prospect.example", 8), CampaignIntent(),
+            CampaignIntent(),
         )
         with self.assertRaisesRegex(ValueError, "one of the proposed"):
-            self.service.choose(selection.selection_id, "Invented campaign", 8)
-        self.service.choose(selection.selection_id, "Fresh leadership opening", 8)
+            self.service.choose(selection.selection_id, "Invented campaign")
+        self.service.choose(selection.selection_id, "Fresh leadership opening")
         with self.assertRaisesRegex(ValueError, "already been selected"):
-            self.service.choose(selection.selection_id, "Expansion pressure", 8)
+            self.service.choose(selection.selection_id, "Expansion pressure")

@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import Any, Dict, List, Protocol
 
 from ..schemas import CriterionRole
-from .contracts import CampaignIntent, CampaignProposal, CriterionDraft, EvidenceRequirementDraft, YQuestionDraft
+from .contracts import CampaignIntent, CampaignProposal, ClientCampaignContext, CriterionDraft, EvidenceRequirementDraft, YQuestionDraft
 
 
 class ModelResponseError(ValueError):
@@ -84,9 +84,8 @@ class OpenAIReasoningProvider:
             raise RuntimeError("OPENAI_MODEL is required for live reasoning")
         return cls(OpenAIResponsesClient(api_key), model)
 
-    def propose_campaigns(self, company_name: str, company_url: str, intent: CampaignIntent) -> List[CampaignProposal]:
-        payload = self._request("campaign_options", {"company_name": company_name, "company_url": company_url,
-                                 "intent": asdict(intent)}, _campaign_schema())
+    def propose_campaigns(self, context: ClientCampaignContext, intent: CampaignIntent) -> List[CampaignProposal]:
+        payload = self._request("campaign_options", {"client_context": asdict(context), "intent": asdict(intent)}, _campaign_schema())
         return [CampaignProposal(**item) for item in _list(payload, "campaigns")]
 
     def generate_y_questions(self, campaign: CampaignProposal) -> List[YQuestionDraft]:

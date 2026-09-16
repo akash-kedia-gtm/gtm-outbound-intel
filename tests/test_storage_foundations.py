@@ -1,4 +1,5 @@
 import unittest
+import sqlite3
 
 from company_intelligence.schemas import (
     AssuranceAction, CampaignBrief, CampaignVersion, CapabilityGap, Company, Criterion, CriterionRole,
@@ -90,3 +91,18 @@ class StorageFoundationTests(unittest.TestCase):
             saved_run = store.get(Run, run.run_id)
             self.assertIs(saved_run.status, RunStatus.COMPLETED)
             self.assertIsNotNone(saved_run.completed_at)
+
+    def test_campaign_selection_migration_allows_strategy_before_prospect(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as temporary_directory:
+            database_path = Path(temporary_directory) / "legacy.sqlite"
+            with sqlite3.connect(database_path) as connection:
+                connection.execute("CREATE TABLE companies (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)")
+                connection.execute("CREATE TABLE client_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)")
+                connection.execute("CREATE TABLE campaign_selections (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, company_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL)")
+            CompanyIntelligenceStore(database_path)
+            with sqlite3.connect(database_path) as connection:
+                columns = {row[1]: row for row in connection.execute("PRAGMA table_info(campaign_selections)")}
+            self.assertEqual(columns["company_id"][3], 0)
