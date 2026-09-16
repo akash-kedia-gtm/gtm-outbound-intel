@@ -111,6 +111,20 @@ class CompanyIntelligenceStore:
             self._replace(run)
         return event
 
+    def charge_run(self, run_id: str, amount: float) -> Run:
+        """Record an actual execution cost without allowing a run to exceed its budget."""
+        if amount < 0:
+            raise ValueError("Execution cost cannot be negative")
+        run = self.get(Run, run_id)
+        if run is None:
+            raise ValueError("Cannot charge an unknown run: {}".format(run_id))
+        if run.budget_used + amount > run.budget:
+            raise ValueError("Execution would exceed the run budget")
+        run.budget_used += amount
+        run.updated_at = schemas.now_utc()
+        self._replace(run)
+        return run
+
     def run_history(self, run_id: str) -> List[TransitionEvent]:
         return self.list_for_run(schemas.TransitionEvent, run_id)
 
