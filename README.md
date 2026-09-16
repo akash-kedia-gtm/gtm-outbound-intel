@@ -1,8 +1,8 @@
 # System Intelligence v1
 
 This repository currently contains the first working checkpoint of the
-**Company Intelligence** engine. It establishes the durable records that the
-later reasoning loop will use:
+**Company Intelligence** engine. It establishes and demonstrates the durable
+records, catalogue layer, controlled evidence path, and decision loop:
 
 `Company -> Campaign -> Run -> Y -> C -> Evidence Requirement -> X -> E -> Assessment -> Assurance`
 
@@ -35,3 +35,18 @@ Markdown report. The demo uses controlled mock facts and is not live company res
 
 The existing HireVeda prototype files remain in place and are not used by this
 new package.
+
+## Canonical X catalogue
+
+The project-owned master catalogue is
+`data/catalogue/Canonical_Clay_X_Catalogue_v3.xlsx`. It is the v3 canonical
+source with 1,224 X capabilities. Keep this Excel workbook human-maintained;
+the loader reads it but never edits it. The older spreadsheet in `sources/` is
+reference material only and is not the runtime catalogue.
+
+## Current v1 boundary
+
+The controlled demo proves the storage, catalogue, mock evidence, assessment,
+assurance, and export architecture. A live LLM reasoning adapter, a live Clay
+provider, and a user-facing guided/open run workflow remain intentionally
+unimplemented; no API key or external provider has been configured.

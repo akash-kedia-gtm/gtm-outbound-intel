@@ -4,7 +4,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from company_intelligence.catalogue.loader import load_canonical_catalogue, write_normalized_catalogue
+from company_intelligence.catalogue.loader import (
+    load_bundled_canonical_catalogue, load_canonical_catalogue, write_normalized_catalogue,
+)
+from company_intelligence.catalogue.paths import CANONICAL_CATALOGUE_PATH
 from company_intelligence.catalogue.retrieval import CatalogueRetriever, HardFilters
 
 
@@ -45,6 +48,12 @@ def _write_catalogue_workbook(path: Path, extra_rows=None) -> None:
 
 
 class CatalogueTests(unittest.TestCase):
+    def test_project_contains_the_canonical_v3_catalogue(self):
+        self.assertTrue(CANONICAL_CATALOGUE_PATH.is_file())
+        capabilities = load_bundled_canonical_catalogue()
+        self.assertEqual(len(capabilities), 1224)
+        self.assertEqual(len({item.x_id for item in capabilities}), 1224)
+
     def test_loader_normalizes_workbook_and_writes_json(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)

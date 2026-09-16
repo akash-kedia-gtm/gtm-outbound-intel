@@ -10,6 +10,7 @@ from typing import Dict, List, Optional, Sequence, Union
 from xml.etree import ElementTree as ET
 
 from ..schemas import CatalogueCapability
+from .paths import require_canonical_catalogue
 
 
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -63,6 +64,11 @@ def load_canonical_catalogue(workbook_path: Union[Path, str]) -> List[CatalogueC
     if duplicate_ids:
         raise ValueError("Catalogue contains duplicate X_ID values: {}".format(", ".join(duplicate_ids)))
     return capabilities
+
+
+def load_bundled_canonical_catalogue() -> List[CatalogueCapability]:
+    """Load the project-owned v3 catalogue, not a transient uploaded attachment."""
+    return load_canonical_catalogue(require_canonical_catalogue())
 
 
 def write_normalized_catalogue(workbook_path: Union[Path, str], output_path: Union[Path, str]) -> List[CatalogueCapability]:
