@@ -52,6 +52,14 @@ budget; it persists the resulting bundle and executable X candidates. If no
 eligible capability exists, it records a capability gap instead of pretending
 the evidence was obtained.
 
+## Resuming and changing pathways
+
+Runs and their transition history are persisted in SQLite. Reopening the same
+database preserves the active Y and pathway. A defined fallback pathway can be
+activated only when it belongs to that Y and has criteria; the switch records
+why it happened and which records it affects. This is distinct from changing
+an assessment: it records a change in the route of inquiry, not a new fact.
+
 The existing HireVeda prototype files remain in place and are not used by this
 new package.
 

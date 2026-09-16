@@ -7,7 +7,7 @@ from typing import Dict, Iterable, List, Optional
 
 from ..schemas import (
     AssuranceAction, AssuranceDecision, Assessment, Criterion, CriterionStatus,
-    EvidenceRecord, QuestionStatus, Run, YQuestion,
+    EvidenceRecord, QuestionStatus, Run, RunStatus, TransitionEvent, YQuestion,
 )
 from ..storage import CompanyIntelligenceStore
 
@@ -40,6 +40,38 @@ class StateReevaluationService:
         question.status = proposal.question_status
         self.store.update(question)
         return question
+
+
+class PathwayActivationService:
+    """Makes a Y/C pathway change explicit, durable, and auditable."""
+
+    def __init__(self, store: CompanyIntelligenceStore) -> None:
+        self.store = store
+
+    def activate(self, run: Run, question: YQuestion, criteria: Iterable[Criterion],
+                 pathway_id: str, reason: str) -> Run:
+        criterion_records = list(criteria)
+        if question.run_id != run.run_id:
+            raise ValueError("The Y question must belong to the run")
+        if pathway_id not in question.pathway_ids:
+            raise ValueError("The selected pathway must belong to the Y question")
+        if not any(item.y_id == question.y_id and item.pathway_id == pathway_id for item in criterion_records):
+            raise ValueError("The selected pathway must contain at least one criterion")
+        if not reason.strip():
+            raise ValueError("A pathway switch requires a reason")
+        if run.active_y_id == question.y_id and run.active_pathway_id == pathway_id:
+            raise ValueError("The selected pathway is already active")
+        previous_pathway = run.active_pathway_id or "none"
+        run.active_y_id = question.y_id
+        run.active_pathway_id = pathway_id
+        self.store.update(run)
+        self.store.record_transition(TransitionEvent(
+            run_id=run.run_id, from_state="pathway:{}".format(previous_pathway),
+            to_state="pathway:{}".format(pathway_id), reason=reason,
+            affected_object_ids=[question.y_id, *[item.c_id for item in criterion_records if item.pathway_id == pathway_id]],
+            decision_author="pathway_activation",
+        ), next_status=RunStatus.ACTIVE)
+        return self.store.get(Run, run.run_id)
 
 
 @dataclass
