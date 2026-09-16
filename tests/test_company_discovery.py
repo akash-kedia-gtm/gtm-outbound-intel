@@ -20,6 +20,7 @@ def plan_payload():
             "input_column": "Job Openings",
             "input_requirement": "A structured list containing job titles; a count alone is insufficient.",
             "column_reference": "{{Job Openings}}",
+            "preprocessing_steps": ["Expose the full job records.", "Create a 0–14-day freshness gate."],
             "run_condition": "Job Openings is not empty AND AI Qualification is empty",
             "prompt": "Classify only this supplied data. Do not browse. Data: {{Job Openings}}",
             "output_schema": {
@@ -36,6 +37,8 @@ def plan_payload():
                 ],
             },
             "human_review_rule": "Review all pilot rows; later review only REVIEW decisions and a sample.",
+            "model_selection": "Current Clay model; capture exact name before scaling",
+            "observed_credits_per_row": 3,
             "cost_note": "Confirm the selected model's preview before running.",
         },
         "evidence_steps": [
@@ -73,6 +76,9 @@ class CompanyDiscoveryTests(unittest.TestCase):
             self.assertIn("Copy-paste prompt", operator_plan)
             self.assertIn("{{Job Openings}}", operator_plan)
             self.assertEqual(normalized["classification_automation"]["tool"], "Clay Use AI")
+            self.assertEqual(normalized["combined_cost_per_ai_processed_company"], 5.0)
+            self.assertEqual(normalized["maximum_combined_cost_for_full_pilot"], 50.0)
+            self.assertIn("0–14-day freshness gate", operator_plan)
 
     def test_unknown_x_id_is_rejected_instead_of_name_matching(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -114,6 +120,20 @@ class CompanyDiscoveryTests(unittest.TestCase):
             input_path = root / "plan.json"
             input_path.write_text(json.dumps(payload))
             with self.assertRaisesRegex(ValueError, "Create or modify content"):
+                create_company_discovery_plan(campaign_path, input_path, root / "output")
+
+    def test_negative_observed_ai_cost_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(CampaignVersion(
+                name="Campaign", hypothesis="Hypothesis", version="v1",
+            ).to_dict()))
+            payload = plan_payload()
+            payload["classification_automation"]["observed_credits_per_row"] = -1
+            input_path = root / "plan.json"
+            input_path.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "credits cannot be negative"):
                 create_company_discovery_plan(campaign_path, input_path, root / "output")
 
     def test_credit_cap_is_enforced_before_operator_plan_is_created(self):

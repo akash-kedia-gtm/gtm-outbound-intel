@@ -58,6 +58,8 @@ def create_company_discovery_plan(
                 worst_case_cost, credit_cap,
             )
         )
+    ai_cost = float(plan["classification_automation"]["observed_credits_per_row"])
+    pilot_count = int(plan["pilot_company_count"])
 
     normalized = {
         "campaign_id": campaign.campaign_id,
@@ -75,6 +77,10 @@ def create_company_discovery_plan(
         "per_company_credit_cap": credit_cap,
         "worst_case_cost_per_company": worst_case_cost,
         "worst_case_pilot_cost": worst_case_cost * int(plan["pilot_company_count"]),
+        "observed_ai_cost_per_processed_row": ai_cost,
+        "combined_cost_per_ai_processed_company": worst_case_cost + ai_cost,
+        "maximum_ai_cost_for_full_pilot": ai_cost * pilot_count,
+        "maximum_combined_cost_for_full_pilot": (worst_case_cost + ai_cost) * pilot_count,
     }
 
     output_directory = Path(output_directory)
@@ -109,7 +115,8 @@ def _validate_plan_shape(plan: Dict[str, Any]) -> None:
 def _validate_classification_automation(automation: Dict[str, Any]) -> None:
     required = {
         "tool", "use_case", "input_column", "input_requirement", "column_reference",
-        "run_condition", "prompt", "output_schema", "human_review_rule", "cost_note",
+        "preprocessing_steps", "run_condition", "prompt", "output_schema", "human_review_rule",
+        "model_selection", "observed_credits_per_row", "cost_note",
     }
     missing = required - set(automation)
     if missing:
@@ -122,6 +129,10 @@ def _validate_classification_automation(automation: Dict[str, Any]) -> None:
         )
     if automation["column_reference"] not in automation["prompt"]:
         raise ValueError("Classification prompt must contain the declared Clay column reference")
+    if not automation["preprocessing_steps"]:
+        raise ValueError("Classification automation requires explicit preprocessing steps")
+    if float(automation["observed_credits_per_row"]) < 0:
+        raise ValueError("Observed Clay AI credits cannot be negative")
     schema = automation["output_schema"]
     required_outputs = {
         "senior_roles_found", "distinct_functions", "distinct_function_count", "decision", "reason",
@@ -201,9 +212,19 @@ def _render_operator_plan(plan: Dict[str, Any]) -> str:
     lines.extend("- {}".format(rule) for rule in plan["classification_rules"])
     automation = plan["classification_automation"]
     lines.extend([
+        "", "### Prepare the AI input", "",
+    ])
+    lines.extend("{}. {}".format(index, step) for index, step in enumerate(
+        automation["preprocessing_steps"], start=1,
+    ))
+    lines.extend([
         "", "### Exact Clay AI setup", "",
         "- Add column: **{}**".format(automation["tool"]),
         "- Use case: **{}**".format(automation["use_case"]),
+        "- Model: **{}**".format(automation["model_selection"]),
+        "- Observed AI price: **{} credits per processed row**".format(
+            automation["observed_credits_per_row"],
+        ),
         "- Input column: **{}**".format(automation["input_column"]),
         "- Input requirement: {}".format(automation["input_requirement"]),
         "- Only run if: `{}`".format(automation["run_condition"]),
@@ -230,7 +251,19 @@ def _render_operator_plan(plan: Dict[str, Any]) -> str:
             plan["pilot_company_count"], plan["worst_case_pilot_cost"],
         ),
         "- Conditional steps should be skipped when earlier evidence already rejects a company.", "",
-        "- The figures above cover canonical X enrichments only. **AI cost is separate:** {}".format(
+        "- Measured AI classification cost: **{:.2f} credits per eligible row**.".format(
+            plan["observed_ai_cost_per_processed_row"],
+        ),
+        "- Combined cost when both steps run: **{:.2f} credits per company**.".format(
+            plan["combined_cost_per_ai_processed_company"],
+        ),
+        "- Maximum if AI runs on all {} pilot rows: **{:.2f} credits**.".format(
+            plan["pilot_company_count"], plan["maximum_combined_cost_for_full_pilot"],
+        ),
+        "- Actual pilot formula: **{:.2f} + ({:.2f} × number of rows passing the AI gate)**.".format(
+            plan["worst_case_pilot_cost"], plan["observed_ai_cost_per_processed_row"],
+        ),
+        "- Cost note: {}".format(
             automation["cost_note"],
         ), "",
     ])
