@@ -81,6 +81,15 @@ For HireVeda, a fresh leadership opening can be one campaign hypothesis, but
 it is not a mandatory system rule: another approved hypothesis, such as an
 expansion-related leadership need, can be selected instead.
 
+## Manual Clay loop
+
+The system can render a Manual Clay Operator Plan from an approved evidence
+bundle. It names the exact canonical X ID, provider, required inputs, expected
+cost, and a result-return template. You run those enrichments in Clay using
+your own access and credits, then record the factual result back into the run.
+The system does not interpret `no_data` or an execution error as negative
+evidence, and it does not connect to Clay or send outreach in this mode.
+
 ## Canonical X catalogue
 
 The project-owned master catalogue is
