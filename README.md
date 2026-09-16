@@ -111,6 +111,11 @@ pilot. The output is a readable Clay operator plan plus normalized JSON. It
 does not execute Clay, find people, create signals or sequences, or write to a
 CRM.
 
+When classification requires AI, the input contract must also supply an exact
+Clay Use AI setup: source column, run condition, copy-paste prompt, structured
+output schema, human-review rule, and a separate AI-cost note. A vague
+instruction such as "classify with AI" is rejected before the plan is created.
+
 ## Manual Clay loop
 
 The system can render a Manual Clay Operator Plan from an approved evidence

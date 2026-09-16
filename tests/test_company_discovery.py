@@ -14,6 +14,30 @@ def plan_payload():
             {"field": "Employee count", "operator": "is between", "value": "25–1000", "reason": "Growth band"},
         ],
         "classification_rules": ["Group senior openings by business function."],
+        "classification_automation": {
+            "tool": "Clay Use AI",
+            "use_case": "Content creation / manipulation",
+            "input_column": "Job Openings",
+            "input_requirement": "A structured list containing job titles; a count alone is insufficient.",
+            "column_reference": "{{Job Openings}}",
+            "run_condition": "Job Openings is not empty AND AI Qualification is empty",
+            "prompt": "Classify only this supplied data. Do not browse. Data: {{Job Openings}}",
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "senior_roles_found": {"type": "array"},
+                    "distinct_functions": {"type": "array"},
+                    "distinct_function_count": {"type": "integer"},
+                    "decision": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": [
+                    "senior_roles_found", "distinct_functions", "distinct_function_count", "decision", "reason",
+                ],
+            },
+            "human_review_rule": "Review all pilot rows; later review only REVIEW decisions and a sample.",
+            "cost_note": "Confirm the selected model's preview before running.",
+        },
         "evidence_steps": [
             {"x_id": "X-E1A96F2F37", "purpose": "Collect openings", "run_when": "Every pilot row"},
         ],
@@ -46,6 +70,9 @@ class CompanyDiscoveryTests(unittest.TestCase):
             self.assertEqual(normalized["worst_case_cost_per_company"], 2.0)
             self.assertIn("Clay Find Companies", operator_plan)
             self.assertIn("Do not find people", operator_plan)
+            self.assertIn("Copy-paste prompt", operator_plan)
+            self.assertIn("{{Job Openings}}", operator_plan)
+            self.assertEqual(normalized["classification_automation"]["tool"], "Clay Use AI")
 
     def test_unknown_x_id_is_rejected_instead_of_name_matching(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -59,6 +86,20 @@ class CompanyDiscoveryTests(unittest.TestCase):
             input_path = root / "plan.json"
             input_path.write_text(json.dumps(payload))
             with self.assertRaisesRegex(ValueError, "Unknown canonical X_ID"):
+                create_company_discovery_plan(campaign_path, input_path, root / "output")
+
+    def test_ai_recommendation_without_executable_prompt_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(CampaignVersion(
+                name="Campaign", hypothesis="Hypothesis", version="v1",
+            ).to_dict()))
+            payload = plan_payload()
+            del payload["classification_automation"]["prompt"]
+            input_path = root / "plan.json"
+            input_path.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "Classification automation is missing: prompt"):
                 create_company_discovery_plan(campaign_path, input_path, root / "output")
 
     def test_credit_cap_is_enforced_before_operator_plan_is_created(self):

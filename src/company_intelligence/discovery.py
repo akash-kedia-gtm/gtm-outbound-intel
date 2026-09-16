@@ -67,6 +67,7 @@ def create_company_discovery_plan(
         "source_is_catalogue_x": False,
         "source_filters": plan["source_filters"],
         "classification_rules": plan["classification_rules"],
+        "classification_automation": plan["classification_automation"],
         "evidence_steps": [step.to_dict() for step in resolved_steps],
         "advance_condition": plan["advance_condition"],
         "reject_conditions": plan["reject_conditions"],
@@ -87,7 +88,7 @@ def create_company_discovery_plan(
 
 def _validate_plan_shape(plan: Dict[str, Any]) -> None:
     required = {
-        "source_filters", "classification_rules", "evidence_steps", "advance_condition",
+        "source_filters", "classification_rules", "classification_automation", "evidence_steps", "advance_condition",
         "reject_conditions", "pilot_company_count", "per_company_credit_cap",
     }
     missing = required - set(plan)
@@ -102,6 +103,29 @@ def _validate_plan_shape(plan: Dict[str, Any]) -> None:
     for rule in plan["source_filters"]:
         if not all(rule.get(key) for key in ("field", "operator", "value", "reason")):
             raise ValueError("Each source filter needs field, operator, value, and reason")
+    _validate_classification_automation(plan["classification_automation"])
+
+
+def _validate_classification_automation(automation: Dict[str, Any]) -> None:
+    required = {
+        "tool", "use_case", "input_column", "input_requirement", "column_reference",
+        "run_condition", "prompt", "output_schema", "human_review_rule", "cost_note",
+    }
+    missing = required - set(automation)
+    if missing:
+        raise ValueError("Classification automation is missing: {}".format(", ".join(sorted(missing))))
+    if automation["tool"] != "Clay Use AI":
+        raise ValueError("Classification automation must use Clay Use AI, not a web-research agent")
+    if automation["column_reference"] not in automation["prompt"]:
+        raise ValueError("Classification prompt must contain the declared Clay column reference")
+    schema = automation["output_schema"]
+    required_outputs = {
+        "senior_roles_found", "distinct_functions", "distinct_function_count", "decision", "reason",
+    }
+    if schema.get("type") != "object" or not required_outputs.issubset(schema.get("properties", {})):
+        raise ValueError("Classification output schema is missing required decision fields")
+    if not required_outputs.issubset(set(schema.get("required", []))):
+        raise ValueError("Every required decision field must be required in the output schema")
 
 
 def _resolve_evidence_steps(
@@ -169,8 +193,25 @@ def _render_operator_plan(plan: Dict[str, Any]) -> str:
             "   - Purpose: {}".format(step["purpose"]),
             "   - Run when: {}".format(step["run_when"]),
         ])
-    lines.extend(["", "## Step 3 — Classify the evidence", ""])
+    lines.extend(["", "## Step 3 — Classify the evidence automatically", ""])
     lines.extend("- {}".format(rule) for rule in plan["classification_rules"])
+    automation = plan["classification_automation"]
+    lines.extend([
+        "", "### Exact Clay AI setup", "",
+        "- Add column: **{}**".format(automation["tool"]),
+        "- Use case: **{}**".format(automation["use_case"]),
+        "- Input column: **{}**".format(automation["input_column"]),
+        "- Input requirement: {}".format(automation["input_requirement"]),
+        "- Only run if: `{}`".format(automation["run_condition"]),
+        "", "### Copy-paste prompt", "", "```text", automation["prompt"], "```",
+        "", "When inserting the data, type `/` in Clay and select **{}** so Clay creates the dynamic reference `{}`.".format(
+            automation["input_column"], automation["column_reference"],
+        ),
+        "", "### Structured output schema", "", "```json",
+        json.dumps(automation["output_schema"], indent=2, sort_keys=True), "```",
+        "", "### Human review rule", "",
+        automation["human_review_rule"],
+    ])
     lines.extend([
         "", "## Decision", "",
         "- **Advance:** {}".format(plan["advance_condition"]),
@@ -185,5 +226,8 @@ def _render_operator_plan(plan: Dict[str, Any]) -> str:
             plan["pilot_company_count"], plan["worst_case_pilot_cost"],
         ),
         "- Conditional steps should be skipped when earlier evidence already rejects a company.", "",
+        "- The figures above cover canonical X enrichments only. **AI cost is separate:** {}".format(
+            automation["cost_note"],
+        ), "",
     ])
     return "\n".join(lines)
