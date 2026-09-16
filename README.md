@@ -24,5 +24,14 @@ Run the checks with:
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
+Run the controlled end-to-end demonstration with:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence demo --output-dir outputs/company_intelligence_demo
+```
+
+It creates a local SQLite database, a JSON run export, and a human-readable
+Markdown report. The demo uses controlled mock facts and is not live company research.
+
 The existing HireVeda prototype files remain in place and are not used by this
 new package.

@@ -203,6 +203,7 @@ class XCandidate(Record):
     entity_type: str
     estimated_cost: float
     x_id: str = field(default_factory=new_id)
+    catalogue_x_id: Optional[str] = None
     cost_unit: str = "credit"
     input_requirements: List[str] = field(default_factory=list)
     limitations: List[str] = field(default_factory=list)

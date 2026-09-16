@@ -97,6 +97,22 @@ class CompanyIntelligenceStore:
             rows = connection.execute("SELECT payload FROM {} WHERE run_id = ? ORDER BY rowid".format(table), (run_id,)).fetchall()
         return [record_type.from_dict(json.loads(row["payload"])) for row in rows]
 
+    def list_by(self, record_type: Type[T], field_name: str, value: str) -> List[T]:
+        """Read related records through a supported relational field."""
+        table = self._TABLES[record_type]
+        allowed_fields = {
+            schemas.CampaignBrief: {"campaign_id"},
+            schemas.Criterion: {"y_id"},
+            schemas.EvidenceRequirement: {"c_id"},
+        }
+        if field_name not in allowed_fields.get(record_type, set()):
+            raise ValueError("{} cannot be queried by {}".format(record_type.__name__, field_name))
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT payload FROM {} WHERE {} = ? ORDER BY rowid".format(table, field_name), (value,)
+            ).fetchall()
+        return [record_type.from_dict(json.loads(row["payload"])) for row in rows]
+
     def record_transition(self, event: TransitionEvent, next_status: Optional[RunStatus] = None) -> TransitionEvent:
         """Append an immutable audit event and optionally move the run's current state."""
         self.save(event)
