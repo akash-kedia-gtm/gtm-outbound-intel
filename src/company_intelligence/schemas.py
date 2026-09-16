@@ -126,6 +126,21 @@ class CampaignVersion(Record):
 
 
 @dataclass
+class CampaignBrief(Record):
+    """The human-approved business frame for one campaign version."""
+
+    campaign_id: str
+    product_offer: str
+    target_company_context: str
+    objective: str
+    company_decision: str
+    prediction_target: str
+    brief_id: str = field(default_factory=new_id)
+    exclusions: List[str] = field(default_factory=list)
+    created_at: str = field(default_factory=now_utc)
+
+
+@dataclass
 class Run(Record):
     company_id: str
     campaign_id: str

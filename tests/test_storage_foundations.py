@@ -1,7 +1,7 @@
 import unittest
 
 from company_intelligence.schemas import (
-    AssuranceAction, CampaignVersion, Company, Criterion, CriterionRole,
+    AssuranceAction, CampaignBrief, CampaignVersion, Company, Criterion, CriterionRole,
     EvidenceRequirement, Run, RunStatus, TransitionEvent, XCandidate, YQuestion,
 )
 from company_intelligence.storage import CompanyIntelligenceStore
@@ -24,6 +24,11 @@ class StorageFoundationTests(unittest.TestCase):
         company = store.save(Company(name="Acme", website_url="https://acme.example"))
         campaign = store.save(CampaignVersion(
             name="API testing", version="v1", hypothesis="Acme has a material API testing need."
+        ))
+        brief = store.save(CampaignBrief(
+            campaign_id=campaign.campaign_id, product_offer="API testing platform",
+            target_company_context="Software company", objective="Prioritize relevant accounts",
+            company_decision="Whether campaign fit is plausible", prediction_target="API testing need",
         ))
         run = store.save(Run(company_id=company.company_id, campaign_id=campaign.campaign_id, budget=25.0))
 
@@ -55,6 +60,7 @@ class StorageFoundationTests(unittest.TestCase):
         ), next_status=RunStatus.ACTIVE)
 
         self.assertEqual(store.get(Company, company.company_id), company)
+        self.assertEqual(store.get(CampaignBrief, brief.brief_id), brief)
         self.assertIs(store.get(Run, run.run_id).status, RunStatus.ACTIVE)
         self.assertEqual(store.list_for_run(YQuestion, run.run_id), [question])
         self.assertEqual(store.run_history(run.run_id), [event])

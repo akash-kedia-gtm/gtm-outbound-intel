@@ -20,6 +20,7 @@ class CompanyIntelligenceStore:
     _TABLES: Dict[Type[Record], str] = {
         schemas.Company: "companies",
         schemas.CampaignVersion: "campaign_versions",
+        schemas.CampaignBrief: "campaign_briefs",
         schemas.Run: "runs",
         schemas.YQuestion: "y_questions",
         schemas.Criterion: "criteria",
@@ -48,6 +49,7 @@ class CompanyIntelligenceStore:
         statements = [
             "CREATE TABLE IF NOT EXISTS companies (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS campaign_versions (id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS campaign_briefs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, campaign_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(company_id) REFERENCES companies(id), FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
             "CREATE TABLE IF NOT EXISTS criteria (id TEXT PRIMARY KEY, y_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(y_id) REFERENCES y_questions(id))",
@@ -127,6 +129,7 @@ class CompanyIntelligenceStore:
         names = {
             schemas.Company: "company_id",
             schemas.CampaignVersion: "campaign_id",
+            schemas.CampaignBrief: "brief_id",
             schemas.Run: "run_id",
             schemas.YQuestion: "y_id",
             schemas.Criterion: "c_id",
@@ -144,6 +147,7 @@ class CompanyIntelligenceStore:
     def _index_columns(record: Record, payload: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(record, schemas.Company): return {"name": payload["name"]}
         if isinstance(record, schemas.CampaignVersion): return {"name": payload["name"]}
+        if isinstance(record, schemas.CampaignBrief): return {"campaign_id": payload["campaign_id"]}
         if isinstance(record, schemas.Run): return {"company_id": payload["company_id"], "campaign_id": payload["campaign_id"], "status": payload["status"]}
         if isinstance(record, schemas.YQuestion): return {"run_id": payload["run_id"]}
         if isinstance(record, schemas.Criterion): return {"y_id": payload["y_id"]}
