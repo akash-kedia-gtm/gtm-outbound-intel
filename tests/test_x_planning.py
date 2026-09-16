@@ -59,3 +59,8 @@ class XBundlePlanningTests(unittest.TestCase):
                 self.run, self.requirement, "Company", ["X-domain"],
                 BundleProposal(["X-domain"], "Needs domain", ["X-domain"]), available_inputs=["company name"],
             )
+        with self.assertRaisesRegex(ValueError, "unmet input requirements"):
+            planner.plan(
+                self.run, self.requirement, "Company", ["X-domain"],
+                BundleProposal(["X-domain"], "Still needs domain", ["X-domain"]),
+            )

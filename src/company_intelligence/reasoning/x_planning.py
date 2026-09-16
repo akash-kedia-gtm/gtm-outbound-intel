@@ -85,6 +85,6 @@ class XBundlePlanner:
             raise ValueError("X ID {} applies to {}, not {}".format(x_id, capability.applies_to, entity_type))
         available = {value.casefold() for value in available_inputs}
         required = {value.casefold() for value in capability.input_requirements}
-        if available and not required.issubset(available):
+        if not required.issubset(available):
             raise ValueError("X ID {} has unmet input requirements".format(x_id))
         return capability

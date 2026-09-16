@@ -94,7 +94,14 @@ class CatalogueTests(unittest.TestCase):
 
             results = retriever.retrieve(
                 "recent engineering hiring and job postings",
-                HardFilters(entity_type="Company", capability_types=["search"], max_estimated_cost=2),
+                HardFilters(entity_type="Company", capability_types=["search"], max_estimated_cost=2,
+                            available_inputs=["company domain"]),
             )
 
             self.assertEqual([result.x_id for result in results], ["X-001", "X-002"])
+
+            missing_input_results = retriever.retrieve(
+                "recent engineering hiring and job postings",
+                HardFilters(entity_type="Company", capability_types=["search"]),
+            )
+            self.assertEqual(missing_input_results, [])

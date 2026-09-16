@@ -42,6 +42,16 @@ PYTHONPATH=src python3 -m company_intelligence benchmarks --output-dir outputs/c
 They exercise every permitted outcome—continue, reasonable assurance,
 unresolved, and negative assurance—and create an auditable output for each.
 
+## Evidence routing
+
+For each evidence requirement, the routing layer first filters the canonical
+catalogue by Company scope, available inputs, capability type, and optional
+per-X cost. A semantic proposal may then select only from those candidates.
+The system validates exact canonical X IDs, order, prerequisites, and total
+budget; it persists the resulting bundle and executable X candidates. If no
+eligible capability exists, it records a capability gap instead of pretending
+the evidence was obtained.
+
 The existing HireVeda prototype files remain in place and are not used by this
 new package.
 
