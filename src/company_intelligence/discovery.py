@@ -156,7 +156,7 @@ def _resolve_evidence_steps(
         capability = capabilities.get(x_id)
         if capability is None:
             raise ValueError("Unknown canonical X_ID: {}".format(x_id))
-        if capability.applies_to.casefold() != "company":
+        if capability.applies_to.casefold() not in {"company", "both"}:
             raise ValueError("{} does not apply to Company records".format(x_id))
         if capability.estimated_cost is None:
             raise ValueError("{} has no known estimated cost; it cannot enter a capped pilot".format(x_id))

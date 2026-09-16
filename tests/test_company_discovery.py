@@ -166,3 +166,24 @@ class CompanyDiscoveryTests(unittest.TestCase):
             input_path.write_text(json.dumps(payload))
             with self.assertRaisesRegex(ValueError, "fixed per-company pilot cap cannot be guaranteed"):
                 create_company_discovery_plan(campaign_path, input_path, root / "output")
+
+    def test_capability_scoped_to_both_can_support_company_discovery(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(CampaignVersion(
+                name="Campaign", hypothesis="Hypothesis", version="v1",
+            ).to_dict()))
+            payload = plan_payload()
+            payload["evidence_steps"] = [{
+                "x_id": "X-95D4EAD80A", "purpose": "Find active jobs", "run_when": "Every row",
+            }]
+            payload["per_company_credit_cap"] = 0.5
+            input_path = root / "plan.json"
+            input_path.write_text(json.dumps(payload))
+
+            outputs = create_company_discovery_plan(campaign_path, input_path, root / "output")
+            normalized = json.loads(outputs["json"].read_text())
+
+            self.assertEqual(normalized["evidence_steps"][0]["canonical_name"], "Find Active Job Openings — Clay")
+            self.assertEqual(normalized["worst_case_cost_per_company"], 0.5)
