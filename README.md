@@ -8,7 +8,7 @@ records, catalogue layer, controlled evidence path, and decision loop:
 
 It also records every material run-state change as a transition event. The
 implementation deliberately does not include People Intelligence, signals,
-audiences, sequencing, CRM connections, LLM reasoning, or a Clay integration.
+audiences, sequencing, CRM connections, or a Clay integration.
 
 ## First checkpoint
 
@@ -47,6 +47,12 @@ reference material only and is not the runtime catalogue.
 ## Current v1 boundary
 
 The controlled demo proves the storage, catalogue, mock evidence, assessment,
-assurance, and export architecture. A live LLM reasoning adapter, a live Clay
-provider, and a user-facing guided/open run workflow remain intentionally
-unimplemented; no API key or external provider has been configured.
+assurance, and export architecture. A live LLM reasoning adapter is now
+available as an *optional* boundary: it creates campaign/Y/C/evidence drafts
+only, and never stores data or executes enrichment. It needs the optional
+``openai`` package plus ``OPENAI_API_KEY`` and ``OPENAI_MODEL`` at runtime.
+Those values are not stored in this repository. The live adapter has offline
+contract tests but has deliberately not made a live network call here.
+
+A live Clay provider and a user-facing guided/open run workflow remain
+unimplemented.
