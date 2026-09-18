@@ -5,6 +5,10 @@ Principles GTM Framework — Company Intelligence v3.0*. It starts after one
 campaign has been selected. The **client** owns the offer; each case concerns
 one **prospective company**. Do not treat the client as the prospect.
 
+Before a real test, use `docs/CAMPAIGN_TEST_HANDOFF_PROTOCOL.md` to prepare
+the complete campaign-to-test plan. Do not skip straight from the selected
+campaign to a company file or an enrichment.
+
 ## What each file is
 
 - `selected_campaign.json`: the human-selected campaign from `strategy-select`.

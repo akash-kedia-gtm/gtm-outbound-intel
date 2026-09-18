@@ -97,6 +97,10 @@ the contract-shaped option file for review.
 
 ## Canonical Company Intelligence workflow
 
+For every new selected campaign, first prepare the complete plan described in
+`docs/CAMPAIGN_TEST_HANDOFF_PROTOCOL.md`; a selected campaign alone is not a
+company test or permission to run Clay.
+
 The selected campaign has two useful human-controlled planning checkpoints:
 
 1. A holistic campaign brief is frozen with target-company filters, eventual
