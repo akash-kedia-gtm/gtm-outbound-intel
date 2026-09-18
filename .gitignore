@@ -1,3 +1,19 @@
 .DS_Store
 __pycache__/
 *.py[cod]
+
+# Local runtime state and generated scratch material
+*.sqlite
+*.sqlite3
+*.db
+tmp/
+
+# Synced reference material and private working artifacts
+sources/
+*.docx
+HireVeda_Working_Context.md
+
+# Local tooling metadata
+.env
+.env.*
+.pytest_cache/
