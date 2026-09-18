@@ -129,11 +129,15 @@ def _validate_brief(brief: Dict[str, Any]) -> None:
         if not brief.get(name):
             raise ValueError("Holistic campaign brief requires a non-empty {}".format(name))
     freshness = brief["freshness_rules"]
-    if not {"minimum_days_since_posted", "maximum_days_since_posted"}.issubset(freshness):
-        raise ValueError("Freshness rules require minimum and maximum days since posted")
-    if freshness["minimum_days_since_posted"] < 0:
+    if "minimum_days_since_posted" not in freshness:
+        raise ValueError("Freshness rules require minimum days since posted")
+    minimum = freshness["minimum_days_since_posted"]
+    maximum = freshness.get("maximum_days_since_posted")
+    if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 0:
         raise ValueError("Minimum days since posted cannot be negative")
-    if freshness["maximum_days_since_posted"] < freshness["minimum_days_since_posted"]:
+    if maximum is not None and (not isinstance(maximum, int) or isinstance(maximum, bool)):
+        raise ValueError("Maximum days since posted must be an integer or omitted")
+    if maximum is not None and maximum < minimum:
         raise ValueError("Maximum days since posted cannot be below the minimum")
     budget = brief["volume_and_budget"]
     if not {"pilot_rows", "maximum_credits_per_row"}.issubset(budget):
@@ -223,12 +227,11 @@ def _render_brief(brief: Dict[str, Any]) -> str:
     lines.extend(["", "## Eventual target designations", ""])
     lines.extend("- {}".format(item) for item in brief["target_designations"])
     freshness = brief["freshness_rules"]
-    lines.extend([
-        "", "## Evidence and freshness", "",
-        "- Job-posting window: {}–{} days since posted".format(
-            freshness["minimum_days_since_posted"], freshness["maximum_days_since_posted"]
-        ),
-    ])
+    maximum = freshness.get("maximum_days_since_posted")
+    window = ("{}+ days since posted (no upper limit)".format(freshness["minimum_days_since_posted"])
+              if maximum is None else "{}–{} days since posted".format(
+                  freshness["minimum_days_since_posted"], maximum))
+    lines.extend(["", "## Evidence and freshness", "", "- Job-posting window: " + window])
     lines.extend("- {}".format(item.get("requirement", item)) for item in brief["evidence_requirements"])
     for title, key in [
         ("Advance rules", "qualification_rules"), ("Reject rules", "rejection_rules"),

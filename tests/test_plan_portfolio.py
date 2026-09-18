@@ -90,3 +90,18 @@ class PlanPortfolioTests(unittest.TestCase):
             input_path.write_text(json.dumps({"campaign_brief": incomplete, "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "target_designations"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+
+    def test_open_ended_45_day_campaign_is_allowed_without_invented_upper_bound(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(CampaignVersion("Persistent vacancy", "Hypothesis", "v1").to_dict()))
+            campaign_brief = brief()
+            campaign_brief["freshness_rules"] = {"minimum_days_since_posted": 45,
+                                                   "maximum_days_since_posted": None}
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({"campaign_brief": campaign_brief,
+                                              "execution_plans": [plan("formula-first"), plan("conditional-ai", "ai", 1)]}))
+            outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            self.assertIn("45+ days since posted (no upper limit)", outputs["brief"].read_text())
+            self.assertIsNone(json.loads(outputs["brief_json"].read_text())["freshness_rules"]["maximum_days_since_posted"])
