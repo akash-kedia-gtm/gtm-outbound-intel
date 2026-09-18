@@ -12,8 +12,15 @@ one **prospective company**. Do not treat the client as the prospect.
   substitute for the numbered reasoning steps.
 - `selected_plan.json`: the human-selected **preliminary** route from the
   portfolio; not permission to run it across all rows.
-- `company_framework_case.json`: one named company's step outputs. Start from
-  `data/templates/company_framework_case.json` and preserve its `case_id`.
+- `campaign_framework_draft.json`: proposed campaign-specific Steps 0–5;
+  start with `data/templates/campaign_framework_draft.json`. Review
+  with the CEO; only explicit approval stores an immutable snapshot for this
+  exact selected campaign version.
+- `company_framework_case.json`: one named company's Steps 6–11, created by
+  `company-start` with approved Steps 0–5 already copied in. Preserve its
+  `case_id`, `run_id`, and framework revision fields.
+  The older `data/templates/company_framework_case.json` remains for
+  historical reference, but is not a runnable case under the approval gate.
 - `framework_review.md`: the system's audit of all twelve steps. A step can be
   complete, pending, blocked, or not reached.
 - `operator_plan.md`: exact Step 10 instructions, produced only after Steps
@@ -21,8 +28,9 @@ one **prospective company**. Do not treat the client as the prospect.
 
 ## How to fill the case
 
-The case has a `steps` object with string keys `"0"` through `"11"`. Add one
-key at a time. Run `framework-review` after each addition to see the next
+The campaign frame has `steps` keys `"0"` through `"5"`; the company case
+inherits them unchanged and adds `"6"` through `"11"` one key at a time.
+Run `framework-review` after each addition to see the next
 missing output. The machine verifies structure, references, and order; a human
 must judge whether a business claim or source is actually credible.
 
@@ -51,14 +59,32 @@ known facts are subtracted.
 Run from the repository root:
 
 ```bash
-PYTHONPATH=src python3 -m company_intelligence framework-review --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
+PYTHONPATH=src python3 -m company_intelligence campaign-frame-review --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --input CAMPAIGN_FRAME_DRAFT.json
+```
+
+The draft file is `{"steps":{"0":{...},"1":{...},...,"5":{...}}}`.
+The review prints the six-step ledger and `ready_for_approval`. A complete
+structural review is not a substitute for your judgment about the claims.
+Only after you approve the actual contents, explicitly freeze that version:
+
+```bash
+PYTHONPATH=src python3 -m company_intelligence campaign-frame-approve --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --input CAMPAIGN_FRAME_DRAFT.json --approved-by YOUR_NAME
+PYTHONPATH=src python3 -m company_intelligence company-start --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --framework-id APPROVED_FRAME_ID --company-name 'Prospect Ltd' --company-url https://prospect.example --budget 2 --output COMPANY_CASE.json
+PYTHONPATH=src python3 -m company_intelligence framework-review --database STRATEGY.sqlite --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
 ```
 
 Once the ledger says Steps 0–10 are complete:
 
 ```bash
-PYTHONPATH=src python3 -m company_intelligence operator-plan --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output outputs/framework_review/operator_plan.md
+PYTHONPATH=src python3 -m company_intelligence operator-plan --database STRATEGY.sqlite --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output outputs/framework_review/operator_plan.md
 ```
+
+Both commands compare the case against its stored run and approved campaign
+snapshot; they refuse a changed campaign or company identity. Changing Steps
+0–5 requires a new campaign version and a new approval. `company-start`
+records a run but does not verify the company's identity (Step 8) or spend
+credits. The bundled `demo` and `benchmarks` are synthetic internal examples,
+not a shortcut for a real campaign.
 
 Neither command uses Clay, an AI API, or credits. Do not run any
 credit-consuming search, export, enrichment, or personal-contact access

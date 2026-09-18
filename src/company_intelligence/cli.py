@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from .benchmarks import run_assurance_benchmarks
+from .campaign_framework import approve_campaign_frame_file, review_campaign_frame_file, start_company_case_file
 from .demo import run_demo
 from .discovery import create_company_discovery_plan
 from .framework_workflow import create_framework_review, create_operator_plan
@@ -44,12 +46,31 @@ def main() -> None:
     plan_select.add_argument("--portfolio", type=Path, required=True)
     plan_select.add_argument("--plan-id", required=True)
     plan_select.add_argument("--output", type=Path, default=Path("outputs/plan_review/selected_plan.json"))
+    frame_review = subcommands.add_parser("campaign-frame-review", help="validate campaign Steps 0–5 without approval")
+    frame_review.add_argument("--database", type=Path, required=True)
+    frame_review.add_argument("--campaign-id", required=True)
+    frame_review.add_argument("--input", type=Path, required=True)
+    frame_approve = subcommands.add_parser("campaign-frame-approve", help="explicitly freeze reviewed campaign Steps 0–5")
+    frame_approve.add_argument("--database", type=Path, required=True)
+    frame_approve.add_argument("--campaign-id", required=True)
+    frame_approve.add_argument("--input", type=Path, required=True)
+    frame_approve.add_argument("--approved-by", required=True)
+    company_start = subcommands.add_parser("company-start", help="start a named-company case from an approved campaign frame")
+    company_start.add_argument("--database", type=Path, required=True)
+    company_start.add_argument("--campaign-id", required=True)
+    company_start.add_argument("--framework-id", required=True)
+    company_start.add_argument("--company-name", required=True)
+    company_start.add_argument("--company-url", required=True)
+    company_start.add_argument("--budget", type=float, required=True)
+    company_start.add_argument("--output", type=Path, required=True)
     framework = subcommands.add_parser("framework-review", help="audit canonical Company Intelligence steps 0–11")
+    framework.add_argument("--database", type=Path, required=True)
     framework.add_argument("--campaign", type=Path, required=True)
     framework.add_argument("--case", type=Path, required=True)
     framework.add_argument("--selected-plan", type=Path)
     framework.add_argument("--output-dir", type=Path, default=Path("outputs/framework_review"))
     operator = subcommands.add_parser("operator-plan", help="render a Clay plan only after steps 0–10 pass")
+    operator.add_argument("--database", type=Path, required=True)
     operator.add_argument("--campaign", type=Path, required=True)
     operator.add_argument("--case", type=Path, required=True)
     operator.add_argument("--selected-plan", type=Path, required=True)
@@ -86,11 +107,24 @@ def main() -> None:
     if arguments.command == "plan-select":
         path = select_execution_plan(arguments.portfolio, arguments.plan_id, arguments.output)
         print("Selected execution plan: {}".format(path))
+    if arguments.command == "campaign-frame-review":
+        result = review_campaign_frame_file(arguments.database, arguments.campaign_id, arguments.input)
+        print(json.dumps(result, indent=2))
+    if arguments.command == "campaign-frame-approve":
+        frame = approve_campaign_frame_file(arguments.database, arguments.campaign_id, arguments.input,
+                                            arguments.approved_by)
+        print("Approved campaign frame: {} (SHA-256: {})".format(frame.framework_id, frame.content_sha256))
+    if arguments.command == "company-start":
+        path = start_company_case_file(arguments.database, arguments.campaign_id, arguments.framework_id,
+                                       arguments.company_name, arguments.company_url, arguments.budget, arguments.output)
+        print("Started company case: {}".format(path))
     if arguments.command == "framework-review":
-        outputs = create_framework_review(arguments.case, arguments.campaign, arguments.output_dir, arguments.selected_plan)
+        outputs = create_framework_review(arguments.case, arguments.campaign, arguments.output_dir,
+                                          arguments.selected_plan, database_path=arguments.database)
         print("Created Company Intelligence step review: {}".format(outputs["review"]))
     if arguments.command == "operator-plan":
-        path = create_operator_plan(arguments.case, arguments.campaign, arguments.selected_plan, arguments.output)
+        path = create_operator_plan(arguments.case, arguments.campaign, arguments.selected_plan,
+                                    arguments.output, database_path=arguments.database)
         print("Created gated operator plan (not credit approval): {}".format(path))
 
 

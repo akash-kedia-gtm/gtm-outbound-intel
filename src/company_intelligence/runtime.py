@@ -8,6 +8,7 @@ from urllib.parse import urlparse, urlunparse
 
 from .reasoning.contracts import CampaignIntent, CampaignProposal, ClientCampaignContext, ReasoningProvider
 from .reasoning.planning import DecisionSetBuilder
+from .campaign_framework import require_approved_frame
 from .schemas import (
     CampaignBrief, CampaignSelection, CampaignVersion, ClientProfile, Company, EvidenceRequirement, KnownFact,
     KnownFactCoverage, Run, RunStatus, TransitionEvent,
@@ -79,29 +80,11 @@ def create_guided_run(
     store: CompanyIntelligenceStore, client_input: ClientInput, company_input: CompanyInput,
     selected_campaign: CampaignProposal,
 ) -> Run:
-    """Persist a client-owned campaign against one prospective buyer company."""
-    client = validate_client_input(client_input)
-    validated = validate_company_input(company_input)
-    seller = store.save(ClientProfile(
-        client.client_name, client.client_url, client.offer_summary,
-        approved_proof_points=client.approved_proof_points or [],
-    ))
-    company = store.save(Company(validated.company_name, validated.company_url))
-    campaign = store.save(CampaignVersion(
-        selected_campaign.name, selected_campaign.hypothesis, "v1", client_id=seller.client_id,
-    ))
-    store.save(CampaignBrief(
-        campaign_id=campaign.campaign_id, product_offer=selected_campaign.product_offer,
-        target_company_context=selected_campaign.target_company_context, objective=selected_campaign.objective,
-        company_decision=selected_campaign.company_decision, prediction_target=selected_campaign.prediction_target,
-        exclusions=selected_campaign.exclusions,
-    ))
-    run = store.save(Run(company.company_id, campaign.campaign_id, validated.budget))
-    store.record_transition(TransitionEvent(
-        run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
-        reason="Validated prospect input and human-selected client campaign recorded.", decision_author="human",
-    ), next_status=RunStatus.ACTIVE)
-    return store.get(Run, run.run_id)
+    """Retired shortcut: it invented a campaign at run time with no approval."""
+    raise ValueError(
+        "create_guided_run is retired. Select a campaign, approve its Steps 0–5, "
+        "then call start_prospect_run with that framework ID."
+    )
 
 
 class CampaignSelectionService:
@@ -153,17 +136,18 @@ class CampaignSelectionService:
         return campaign
 
 
-def start_prospect_run(store: CompanyIntelligenceStore, campaign_id: str, company_input: CompanyInput) -> Run:
-    """Begin account-level Company Intelligence only after a campaign was selected."""
-    campaign = store.get(CampaignVersion, campaign_id)
-    if campaign is None:
-        raise ValueError("Unknown selected campaign")
+def start_prospect_run(store: CompanyIntelligenceStore, campaign_id: str,
+                       company_input: CompanyInput, framework_id: str) -> Run:
+    """Begin a company case only under its approved campaign-specific frame."""
+    frame = require_approved_frame(store, campaign_id, framework_id)
     validated = validate_company_input(company_input)
     company = store.save(Company(validated.company_name, validated.company_url))
-    run = store.save(Run(company.company_id, campaign.campaign_id, validated.budget))
+    run = store.save(Run(company.company_id, campaign_id, validated.budget,
+                         campaign_framework_id=frame.framework_id))
     store.record_transition(TransitionEvent(
         run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
-        reason="Selected client campaign attached to a validated prospect company.", decision_author="human",
+        reason="Approved campaign frame attached to a prospective company; identity still requires Step 8.",
+        affected_object_ids=[frame.framework_id, company.company_id], decision_author="system",
     ), next_status=RunStatus.ACTIVE)
     return store.get(Run, run.run_id)
 

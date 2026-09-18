@@ -189,10 +189,28 @@ class CampaignBrief(Record):
 
 
 @dataclass
+class CampaignFramework(Record):
+    """Immutable approved campaign-specific outputs for canonical Steps 0–5.
+
+    The engine owns the step structure; these values belong to exactly one
+    selected campaign version. Company runs refer to this snapshot by ID.
+    """
+
+    campaign_id: str
+    campaign_version: str
+    steps: Dict[str, Any]
+    content_sha256: str
+    approved_by: str
+    framework_id: str = field(default_factory=new_id)
+    approved_at: str = field(default_factory=now_utc)
+
+
+@dataclass
 class Run(Record):
     company_id: str
     campaign_id: str
     budget: float
+    campaign_framework_id: Optional[str] = None
     run_id: str = field(default_factory=new_id)
     budget_used: float = 0.0
     status: RunStatus = RunStatus.DRAFT

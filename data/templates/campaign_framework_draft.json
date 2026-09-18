@@ -1,0 +1,35 @@
+{
+  "steps": {
+    "0": {
+      "campaign_id": "copy-exact-campaign-id-from-selected-campaign-json",
+      "selection_reason": "Why this campaign was chosen"
+    },
+    "1": {
+      "offer": "Exact selected campaign brief product_offer",
+      "target_context": "Exact selected campaign brief target_company_context",
+      "objective": "Exact selected campaign brief objective",
+      "company_decision": "Exact selected campaign brief company_decision",
+      "prediction": "Exact selected campaign brief prediction_target",
+      "exclusions_note": "Explain exclusions and the scope boundary"
+    },
+    "2": {
+      "customer_outcome": "Customer outcome this offer creates",
+      "why_the_offer_creates_it": "Causal explanation"
+    },
+    "3": {
+      "conditions": [
+        {"id": "condition-1", "condition": "Necessary condition", "why_value_depends_on_it": "Causal reason"}
+      ]
+    },
+    "4": {
+      "observables": [
+        {"id": "observable-1", "condition_id": "condition-1", "measure": "What can be observed", "limitations": "What it cannot prove"}
+      ]
+    },
+    "5": {
+      "requirements": [
+        {"id": "requirement-1", "observable_id": "observable-1", "fact_needed": "Specific factual input", "scope": "Company", "freshness": "Specify timeframe", "supports": "Support criterion", "challenges": "Challenge criterion", "rules_out": "Definitive disqualifier"}
+      ]
+    }
+  }
+}

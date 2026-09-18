@@ -310,9 +310,13 @@ def review_case(case: Dict[str, Any], campaign: Dict[str, Any],
 
 def create_framework_review(case_path: Union[Path, str], campaign_path: Union[Path, str],
                             output_directory: Union[Path, str],
-                            selected_plan_path: Union[Path, str, None] = None) -> Dict[str, Path]:
+                            selected_plan_path: Union[Path, str, None] = None,
+                            *, database_path: Union[Path, str]) -> Dict[str, Path]:
     case = json.loads(Path(case_path).read_text())
     campaign = json.loads(Path(campaign_path).read_text())
+    from .campaign_framework import validate_bound_case
+    from .storage import CompanyIntelligenceStore
+    validate_bound_case(CompanyIntelligenceStore(database_path), case, campaign)
     selected = json.loads(Path(selected_plan_path).read_text()) if selected_plan_path else None
     review = review_case(case, campaign, selected)
     target = Path(output_directory)
@@ -345,10 +349,13 @@ def create_framework_review(case_path: Union[Path, str], campaign_path: Union[Pa
 
 def create_operator_plan(case_path: Union[Path, str], campaign_path: Union[Path, str],
                          selected_plan_path: Union[Path, str],
-                         output_path: Union[Path, str]) -> Path:
+                         output_path: Union[Path, str], *, database_path: Union[Path, str]) -> Path:
     """Render a no-execution plan only after this company's steps 0–10 pass."""
     case = json.loads(Path(case_path).read_text())
     campaign = json.loads(Path(campaign_path).read_text())
+    from .campaign_framework import validate_bound_case
+    from .storage import CompanyIntelligenceStore
+    validate_bound_case(CompanyIntelligenceStore(database_path), case, campaign)
     selected = json.loads(Path(selected_plan_path).read_text())
     review = review_case(case, campaign, selected)
     if not review["operator_plan_ready"]:

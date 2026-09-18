@@ -7,6 +7,9 @@ from company_intelligence.framework_workflow import (
     create_framework_review, create_operator_plan, review_case,
 )
 from company_intelligence.schemas import CampaignVersion
+from company_intelligence.schemas import CampaignBrief, CampaignSelection, ClientProfile
+from company_intelligence.campaign_framework import approve_campaign_frame, start_company_case_file
+from company_intelligence.storage import CompanyIntelligenceStore
 
 
 def example():
@@ -60,6 +63,29 @@ def example():
     return case, campaign, selected
 
 
+def bound_example(root, case, campaign):
+    database = root / "run.sqlite"
+    store = CompanyIntelligenceStore(database)
+    campaign_record = CampaignVersion.from_dict(campaign)
+    campaign_record.client_id = "client-one"
+    store.save(ClientProfile("Synthetic Seller", "https://seller.example", "Search" , client_id="client-one"))
+    store.save(CampaignSelection("client-one", [{"name": campaign_record.name}],
+                                 selection_id=campaign_record.selection_id,
+                                 selected_campaign_name=campaign_record.name, status="selected"))
+    store.save(campaign_record)
+    first = case["steps"]["1"]
+    store.save(CampaignBrief(campaign_record.campaign_id, first["offer"], first["target_context"],
+                             first["objective"], first["company_decision"], first["prediction"]))
+    frame = approve_campaign_frame(store, campaign_record.campaign_id,
+                                   {str(i): case["steps"][str(i)] for i in range(6)}, "Test reviewer")
+    case_path = start_company_case_file(database, campaign_record.campaign_id, frame.framework_id,
+                                        case["company_name"], "https://prospect.example", 1, root / "case.json")
+    started = json.loads(case_path.read_text())
+    started["steps"].update({key: value for key, value in case["steps"].items() if int(key) > 5})
+    case_path.write_text(json.dumps(started))
+    return database, case_path
+
+
 class FrameworkWorkflowTests(unittest.TestCase):
     def test_complete_predecessors_unlock_operator_plan_but_not_credit_execution(self):
         case, campaign, selected = example()
@@ -69,12 +95,13 @@ class FrameworkWorkflowTests(unittest.TestCase):
         self.assertFalse(review["credit_execution_authorized"])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            case_path, campaign_path, selected_path = [root / name for name in ("case.json", "campaign.json", "selected.json")]
-            for path, payload in ((case_path, case), (campaign_path, campaign), (selected_path, selected)):
+            database, case_path = bound_example(root, case, campaign)
+            campaign_path, selected_path = [root / name for name in ("campaign.json", "selected.json")]
+            for path, payload in ((campaign_path, campaign), (selected_path, selected)):
                 path.write_text(json.dumps(payload))
-            operator = create_operator_plan(case_path, campaign_path, selected_path, root / "operator.md")
+            operator = create_operator_plan(case_path, campaign_path, selected_path, root / "operator.md", database_path=database)
             self.assertIn("prior explicit approval", operator.read_text())
-            audit = create_framework_review(case_path, campaign_path, root / "audit", selected_path)
+            audit = create_framework_review(case_path, campaign_path, root / "audit", selected_path, database_path=database)
             self.assertIn("Step 10", audit["review"].read_text())
 
     def test_missing_step_five_stops_before_x_even_when_step_ten_is_written(self):
@@ -86,10 +113,16 @@ class FrameworkWorkflowTests(unittest.TestCase):
         self.assertFalse(review["operator_plan_ready"])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, payload in (("case.json", case), ("campaign.json", campaign), ("plan.json", selected)):
+            complete = json.loads(json.dumps(case))
+            complete["steps"]["5"] = example()[0]["steps"]["5"]
+            database, case_path = bound_example(root, complete, campaign)
+            stored_case = json.loads(case_path.read_text())
+            del stored_case["steps"]["5"]
+            case_path.write_text(json.dumps(stored_case))
+            for name, payload in (("campaign.json", campaign), ("plan.json", selected)):
                 (root / name).write_text(json.dumps(payload))
-            with self.assertRaisesRegex(ValueError, "blocked at Step 5"):
-                create_operator_plan(root / "case.json", root / "campaign.json", root / "plan.json", root / "operator.md")
+            with self.assertRaisesRegex(ValueError, "changed approved campaign Steps 0–5"):
+                create_operator_plan(case_path, root / "campaign.json", root / "plan.json", root / "operator.md", database_path=database)
             self.assertFalse((root / "operator.md").exists())
 
     def test_known_fact_subtraction_cannot_mark_unknown_as_answered_without_citation(self):

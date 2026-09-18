@@ -42,8 +42,11 @@ class CampaignSelectionTests(unittest.TestCase):
         saved_selection = self.store.get(CampaignSelection, selection.selection_id)
         self.assertEqual(saved_selection.selected_campaign_name, "Expansion pressure")
         self.assertEqual(campaign.selection_id, selection.selection_id)
-        run = start_prospect_run(self.store, campaign.campaign_id, CompanyInput("Prospect Co", "https://prospect.example", 8))
-        self.assertEqual(run.status.value, "active")
+        with self.assertRaisesRegex(ValueError, "approved framework"):
+            start_prospect_run(self.store, campaign.campaign_id,
+                               CompanyInput("Prospect Co", "https://prospect.example", 8), "missing-frame")
+        with self.store._connection() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
 
     def test_operator_cannot_select_an_unproposed_campaign_or_select_twice(self):
         selection = self.service.propose(

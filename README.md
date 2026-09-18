@@ -116,15 +116,16 @@ Record the human choice with `plan-select`. The reusable decision rules and
 the 2026-09-16 Clay CPJ lessons are recorded in
 `docs/CPJ_PLANNING_STANDARD.md`.
 
-Next, create one Company Intelligence case per named company using
-`data/templates/company_framework_case.json` as a starting shape. Record each
-output in order: Steps 0–5 explain the campaign's value, necessary conditions,
-observable definitions, and factual evidence needs; Steps 6–9 record known
+Next, review and explicitly approve campaign-specific Steps 0–5 once for the
+selected campaign version, then use `company-start` to create one bound case
+per named company. See `docs/COMPANY_WORKFLOW_GUIDE.md` for those commands and
+the draft JSON shape. The case inherits those approved rules unchanged;
+Steps 6–9 record known
 company facts, subtract what they already answer, verify the company's
 identity, and frame the remaining questions and pathways. Review the ledger:
 
 ```bash
-PYTHONPATH=src python3 -m company_intelligence framework-review --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
+PYTHONPATH=src python3 -m company_intelligence framework-review --database STRATEGY.sqlite --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
 ```
 
 The review lists all twelve steps as complete, pending, blocked, or not
@@ -134,7 +135,7 @@ scoped X IDs in the human-selected preliminary plan, checks the per-row cap,
 and does not execute Clay. Once Steps 0–10 pass, render a manual operator plan:
 
 ```bash
-PYTHONPATH=src python3 -m company_intelligence operator-plan --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output outputs/framework_review/operator_plan.md
+PYTHONPATH=src python3 -m company_intelligence operator-plan --database STRATEGY.sqlite --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output outputs/framework_review/operator_plan.md
 ```
 
 The old `discovery-plan` route has been retired because it could jump from
