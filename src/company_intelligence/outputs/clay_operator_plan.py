@@ -1,4 +1,8 @@
-"""Render a manual Clay instruction sheet from an approved evidence bundle."""
+"""Render a low-level manual Clay instruction sheet from a stored bundle.
+
+The canonical user-facing workflow is framework_workflow.create_operator_plan;
+this engine renderer is retained for controlled demos and internal composition.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +16,7 @@ from ..storage import CompanyIntelligenceStore
 
 def render_clay_operator_plan(store: CompanyIntelligenceStore, run: Run, requirement: EvidenceRequirement,
                               bundle: XBundle, candidates: Iterable[XCandidate]) -> str:
-    """Describe the approved manual work; this function never connects to Clay."""
+    """Describe stored manual work; this function never connects to Clay."""
     if bundle.run_id != run.run_id:
         raise ValueError("The bundle must belong to the run")
     candidate_records = list(candidates)
@@ -25,7 +29,7 @@ def render_clay_operator_plan(store: CompanyIntelligenceStore, run: Run, require
     client = _required(store.get(ClientProfile, campaign.client_id), "client")
     lines = [
         "# Manual Clay Operator Plan", "",
-        "This plan was generated from an approved Company Intelligence bundle. It does not log into Clay, spend credits, or assess the result.",
+        "This low-level plan was generated from a stored bundle. It does not prove Steps 0–10 were completed or authorize credit use. It does not log into Clay, spend credits, or assess the result.",
         "", "## Context", "",
         "- Client / seller: {}".format(client.name),
         "- Prospect company: {} ({})".format(company.name, company.website_url),

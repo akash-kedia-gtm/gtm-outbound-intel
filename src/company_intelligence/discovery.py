@@ -43,6 +43,19 @@ def create_company_discovery_plan(
     plan_input_path: Union[Path, str],
     output_directory: Union[Path, str],
 ) -> Dict[str, Path]:
+    """Retired public path: it skipped canonical Company Intelligence steps 2–9."""
+    raise ValueError(
+        "Legacy discovery-plan is retired: a campaign-level Clay plan cannot authorize "
+        "Company Intelligence X. Use framework-review for steps 0–11, then "
+        "operator-plan after steps 0–10 are validated for a named company."
+    )
+
+
+def _create_legacy_discovery_plan_for_regression_tests(
+    selected_campaign_path: Union[Path, str],
+    plan_input_path: Union[Path, str],
+    output_directory: Union[Path, str],
+) -> Dict[str, Path]:
     """Validate a strategy-level discovery plan and render operator artifacts."""
     campaign = CampaignVersion.from_dict(json.loads(Path(selected_campaign_path).read_text()))
     plan = json.loads(Path(plan_input_path).read_text())

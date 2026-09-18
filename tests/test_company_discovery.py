@@ -3,7 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from company_intelligence.discovery import create_company_discovery_plan
+from company_intelligence.discovery import (
+    _create_legacy_discovery_plan_for_regression_tests as create_company_discovery_plan,
+)
+from company_intelligence.discovery import create_company_discovery_plan as retired_discovery_plan
 from company_intelligence.schemas import CampaignVersion
 
 
@@ -52,6 +55,10 @@ def plan_payload():
 
 
 class CompanyDiscoveryTests(unittest.TestCase):
+    def test_public_discovery_bypass_is_retired(self):
+        with self.assertRaisesRegex(ValueError, "retired"):
+            retired_discovery_plan("campaign.json", "plan.json", "output")
+
     def test_plan_starts_without_a_prospect_and_resolves_exact_x_ids(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

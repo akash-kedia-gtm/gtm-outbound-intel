@@ -95,17 +95,16 @@ option with the `strategy-select` command. This workflow does not require a
 prospect company or call an external AI service; ChatGPT or a human can prepare
 the contract-shaped option file for review.
 
-## Company discovery before a prospect run
+## Canonical Company Intelligence workflow
 
-Before any discovery instructions are produced, the selected campaign now has
-two additional human-controlled gates:
+The selected campaign has two useful human-controlled planning checkpoints:
 
 1. A holistic campaign brief is frozen with target-company filters, eventual
    buyer designations, evidence definitions, freshness, qualification,
    rejection/review, budget, downstream intent, and QA.
-2. At least two complete execution plans are compared for coverage, fixed and
-   conditional cost, failure modes, and QA. The operator selects one plan by
-   exact ID.
+2. At least two **preliminary** execution routes are compared for coverage,
+   fixed and conditional cost, failure modes, and QA. The operator selects one
+   by exact ID. This is not a per-company Step 10 bundle or spending approval.
 
 Create that review with:
 
@@ -113,25 +112,38 @@ Create that review with:
 PYTHONPATH=src python3 -m company_intelligence plan-review --campaign SELECTED_CAMPAIGN.json --input PLAN_PORTFOLIO.json --output-dir outputs/plan_review
 ```
 
-Freeze the human choice with `plan-select`. The reusable decision rules and
+Record the human choice with `plan-select`. The reusable decision rules and
 the 2026-09-16 Clay CPJ lessons are recorded in
 `docs/CPJ_PLANNING_STANDARD.md`.
 
-After the operator freezes one campaign, the system can create a manual Clay
-company-discovery plan without requiring a prospect company:
+Next, create one Company Intelligence case per named company using
+`data/templates/company_framework_case.json` as a starting shape. Record each
+output in order: Steps 0–5 explain the campaign's value, necessary conditions,
+observable definitions, and factual evidence needs; Steps 6–9 record known
+company facts, subtract what they already answer, verify the company's
+identity, and frame the remaining questions and pathways. Review the ledger:
 
 ```bash
-PYTHONPATH=src python3 -m company_intelligence discovery-plan --campaign SELECTED_CAMPAIGN.json --input DISCOVERY_PLAN.json --output-dir outputs/company_discovery
+PYTHONPATH=src python3 -m company_intelligence framework-review --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
 ```
 
-The plan keeps Clay Find Companies separate from canonical X enrichments. It
-accepts only exact Company-scoped X IDs from the stored catalogue, rejects
-duplicate or unknown IDs, and permits only per-row costs in a fixed-credit
-pilot. The output is a readable Clay operator plan plus normalized JSON. It
-does not execute Clay, find people, create signals or sequences, or write to a
-CRM.
+The review lists all twelve steps as complete, pending, blocked, or not
+reached. It can run with an incomplete case and shows exactly what is missing.
+Step 10 accepts only still-unknown evidence requirements and exact Company-
+scoped X IDs in the human-selected preliminary plan, checks the per-row cap,
+and does not execute Clay. Once Steps 0–10 pass, render a manual operator plan:
 
-When a selected plan genuinely requires AI, the input contract must also supply an exact
+```bash
+PYTHONPATH=src python3 -m company_intelligence operator-plan --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output outputs/framework_review/operator_plan.md
+```
+
+The old `discovery-plan` route has been retired because it could jump from
+campaign selection to enrichments. Existing prototype outputs remain for
+historical comparison; they are not approved instructions for another test.
+Clay Find Companies can still provide candidate rows, but it is separate from
+the canonical X bundle and does not replace the per-company Steps 6–9.
+
+When a selected plan genuinely requires AI, its planning input must also supply an exact
 Clay Use AI setup: source column, run condition, copy-paste prompt, structured
 output schema, human-review rule, and a separate AI-cost note. A vague
 instruction such as "classify with AI" is rejected before the plan is created.

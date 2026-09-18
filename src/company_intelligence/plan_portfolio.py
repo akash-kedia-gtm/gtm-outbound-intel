@@ -1,8 +1,7 @@
 """Holistic campaign briefs and human-selected execution-plan portfolios.
 
-This module sits between campaign selection and any operator instructions.
-It prevents a locally plausible Clay step from becoming the plan before the
-whole route, cost, coverage, risks, and QA have been compared.
+This module compares preliminary campaign-level routes. It does not replace
+the named-company reasoning or authorize Step 10 evidence execution.
 """
 
 from __future__ import annotations
@@ -64,13 +63,14 @@ def create_execution_plan_portfolio(
         "campaign_id": campaign.campaign_id,
         "campaign_name": campaign.name,
         "campaign_hypothesis": campaign.hypothesis,
-        "status": "frozen_for_plan_comparison",
+        "status": "preliminary_for_plan_comparison",
     })
     portfolio = {
         "campaign_id": campaign.campaign_id,
         "campaign_name": campaign.name,
         "campaign_brief": normalized_brief,
         "execution_plans": normalized_plans,
+        "scope": "preliminary_campaign_level_options_only",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
     }
 
@@ -93,7 +93,7 @@ def create_execution_plan_portfolio(
 def select_execution_plan(
     portfolio_path: Union[Path, str], plan_id: str, output_path: Union[Path, str]
 ) -> Path:
-    """Freeze one reviewed plan; operator work must use this selected artifact."""
+    """Record one preliminary route; Step 10 still requires a named-company case."""
     portfolio = json.loads(Path(portfolio_path).read_text())
     if portfolio.get("selection", {}).get("status") != "pending_human_selection":
         raise ValueError("This execution-plan portfolio has already been selected")
@@ -108,6 +108,7 @@ def select_execution_plan(
         "campaign_brief": portfolio["campaign_brief"],
         "selected_plan": selected,
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
+        "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
     }
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +246,8 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
     lines = [
         "# Execution Plan Portfolio", "",
         "Campaign: **{}**".format(portfolio["campaign_name"]), "",
-        "Status: **Awaiting human plan selection**. Do not run enrichments yet.", "",
+        "Status: **Preliminary campaign-level options awaiting human selection**.",
+        "These cost comparisons are not a named-company Step 10 bundle. Do not run enrichments yet.", "",
     ]
     for index, plan in enumerate(portfolio["execution_plans"], start=1):
         cost = plan["cost_model"]
@@ -276,6 +278,6 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         lines.append("")
     lines.extend([
         "## Human checkpoint", "",
-        "Choose one plan by its exact `plan_id`. Only the selected plan may be converted into Clay operator instructions.", "",
+        "Choose one preliminary route by its exact `plan_id`. Complete and validate Company Intelligence Steps 0–9 for each named company before adapting it into a Step 10 bundle. The plan choice alone does not authorize Clay credits.", "",
     ])
     return "\n".join(lines)
