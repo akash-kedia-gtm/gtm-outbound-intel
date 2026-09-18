@@ -102,6 +102,6 @@ def render_strategy_review(store: CompanyIntelligenceStore, selection: CampaignS
         ])
     lines.extend([
         "## Human checkpoint", "",
-        "Choose one option by its exact name. No prospect company is required at this stage.",
+        "Choose one option by its exact name. No target company is required at this stage.",
     ])
     return "\n".join(lines) + "\n"

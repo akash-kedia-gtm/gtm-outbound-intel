@@ -16,7 +16,7 @@ def campaign():
 
 
 def client():
-    return ClientInput("HireVeda", "https://hireveda.example", "Executive search for consequential leadership hires")
+    return ClientInput("Example Client", "https://example-client.invalid", "Executive search for consequential leadership hires")
 
 
 class RuntimeTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class RuntimeTests(unittest.TestCase):
             validate_company_input(CompanyInput("Acme", "https://acme.example", 10, entity_type="person"))
         from company_intelligence.runtime import validate_client_input
         with self.assertRaisesRegex(ValueError, "offer_summary"):
-            validate_client_input(ClientInput("HireVeda", "https://hireveda.example", " "))
+            validate_client_input(ClientInput("Example Client", "https://example-client.invalid", " "))
 
     def test_known_fact_can_satisfy_an_evidence_requirement_without_new_x(self):
         from company_intelligence.schemas import CampaignVersion

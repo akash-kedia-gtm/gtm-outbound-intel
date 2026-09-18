@@ -23,7 +23,7 @@ class StrategyWorkflowTests(unittest.TestCase):
             root = Path(temporary_directory)
             source = root / "direct.json"
             source.write_text(json.dumps({
-                "client": {"client_name": "HireVeda", "client_url": "https://hireveda.example",
+                "client": {"client_name": "Example Client", "client_url": "https://example-client.invalid",
                            "offer_summary": "Executive search"},
                 "selected_campaign": option("Persistent leadership vacancy"),
             }))
@@ -42,7 +42,7 @@ class StrategyWorkflowTests(unittest.TestCase):
             root = Path(temporary_directory)
             source = root / "input.json"
             source.write_text(json.dumps({
-                "client": {"client_name": "HireVeda", "client_url": "https://hireveda.example",
+                "client": {"client_name": "Example Client", "client_url": "https://example-client.invalid",
                            "offer_summary": "Executive search"},
                 "intent": {"product_offer": "Executive search", "objective": "Develop GTM strategy"},
                 "campaign_options": [option("Expansion leadership"), option("Critical vacancy")],
@@ -50,7 +50,7 @@ class StrategyWorkflowTests(unittest.TestCase):
             outputs = create_strategy_review(source, root / "output")
             review = outputs["review"].read_text()
             selection = json.loads(outputs["selection"].read_text())
-            self.assertIn("No prospect company is required", review)
+            self.assertIn("No target company is required", review)
             self.assertIn("1. Expansion leadership", review)
             self.assertIsNone(selection["company_id"])
 

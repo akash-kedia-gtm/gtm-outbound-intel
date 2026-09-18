@@ -21,7 +21,7 @@ def render_markdown_report(snapshot: Dict[str, Any]) -> str:
         "## Run",
         "",
         "- Client / seller: {}".format(client["name"] if client else "Not recorded (legacy run)"),
-        "- Prospect company: {}".format(company["name"]),
+        "- Target company: {}".format(company["name"]),
         "- Prospect website: {}".format(company["website_url"]),
         "- Campaign: {} ({})".format(campaign["name"], campaign["version"]),
         "- Run status: {}".format(run["status"]),

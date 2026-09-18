@@ -38,7 +38,7 @@ class ReasoningPlanningTests(unittest.TestCase):
 
     def test_campaign_options_remain_available_for_human_selection(self):
         options = self.builder.propose_campaigns(
-            ClientCampaignContext("HireVeda", "https://hireveda.example", "Executive search"), CampaignIntent())
+            ClientCampaignContext("Example Client", "https://example-client.invalid", "Executive search"), CampaignIntent())
         self.assertEqual(options, [self.campaign])
 
     def test_selected_campaign_becomes_connected_decision_set(self):

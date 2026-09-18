@@ -16,7 +16,7 @@ from .strategy import create_strategy_review, register_direct_selected_campaign,
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="System Intelligence v1 demo")
+    parser = argparse.ArgumentParser(description="GTM Outbound Intelligence v1 demo")
     subcommands = parser.add_subparsers(dest="command", required=True)
     demo = subcommands.add_parser("demo", help="run a controlled Company Intelligence demo")
     demo.add_argument("--output-dir", type=Path, default=Path("outputs/company_intelligence_demo"))

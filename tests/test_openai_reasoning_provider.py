@@ -33,7 +33,7 @@ class OpenAIReasoningProviderTests(unittest.TestCase):
 
     def test_live_provider_maps_strict_json_into_existing_drafts(self):
         campaign = self.provider.propose_campaigns(
-            ClientCampaignContext("HireVeda", "https://hireveda.example", "Executive search"), CampaignIntent())[0]
+            ClientCampaignContext("Example Client", "https://example-client.invalid", "Executive search"), CampaignIntent())[0]
         question = self.provider.generate_y_questions(campaign)[0]
         criterion = self.provider.generate_criteria(campaign, question)[0]
         requirement = self.provider.generate_evidence_requirements(campaign, criterion)[0]

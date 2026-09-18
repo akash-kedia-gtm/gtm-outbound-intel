@@ -1,4 +1,4 @@
-"""A second, synthetic campaign checks that the engine is not HireVeda-plan-specific."""
+"""A second, synthetic campaign checks that the engine is client-plan-neutral."""
 
 import json
 import tempfile

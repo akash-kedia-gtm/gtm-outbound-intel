@@ -24,7 +24,7 @@ def render_clay_operator_plan(store: CompanyIntelligenceStore, run: Run, require
     missing = [x_id for x_id in bundle.execution_order if x_id not in candidate_by_catalogue_id]
     if missing:
         raise ValueError("The operator plan is missing candidates for: {}".format(", ".join(missing)))
-    company = _required(store.get(Company, run.company_id), "prospect company")
+    company = _required(store.get(Company, run.company_id), "target company")
     campaign = _required(store.get(CampaignVersion, run.campaign_id), "campaign")
     client = _required(store.get(ClientProfile, campaign.client_id), "client")
     lines = [
@@ -32,7 +32,7 @@ def render_clay_operator_plan(store: CompanyIntelligenceStore, run: Run, require
         "This low-level plan was generated from a stored bundle. It does not prove Steps 0–10 were completed or authorize credit use. It does not log into Clay, spend credits, or assess the result.",
         "", "## Context", "",
         "- Client / seller: {}".format(client.name),
-        "- Prospect company: {} ({})".format(company.name, company.website_url),
+        "- Target company: {} ({})".format(company.name, company.website_url),
         "- Campaign: {}".format(campaign.name),
         "- Evidence question: {}".format(requirement.requirement_text),
         "- Planned maximum cost: {}".format(bundle.estimated_cost),

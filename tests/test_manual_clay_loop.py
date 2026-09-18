@@ -15,7 +15,7 @@ class ManualClayLoopTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.store = CompanyIntelligenceStore(Path(self.directory.name) / "run.sqlite")
-        client = self.store.save(ClientProfile("HireVeda", "https://hireveda.example", "Executive search"))
+        client = self.store.save(ClientProfile("Example Client", "https://example-client.invalid", "Executive search"))
         company = self.store.save(Company("Prospect Co", "https://prospect.example"))
         campaign = self.store.save(CampaignVersion("Expansion hypothesis", "Need", "v1", client_id=client.client_id))
         self.run = self.store.save(Run(company.company_id, campaign.campaign_id, 10))
@@ -33,7 +33,7 @@ class ManualClayLoopTests(unittest.TestCase):
 
     def test_operator_plan_names_exact_clay_capability_and_return_template(self):
         plan = render_clay_operator_plan(self.store, self.run, self.requirement, self.bundle, [self.candidate])
-        self.assertIn("Client / seller: HireVeda", plan)
+        self.assertIn("Client / seller: Example Client", plan)
         self.assertIn("Company news search [X-NEWS]", plan)
         self.assertIn("x_candidate_id", plan)
         self.assertIn("no_data", plan)

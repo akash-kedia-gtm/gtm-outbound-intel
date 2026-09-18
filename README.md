@@ -1,10 +1,10 @@
-# System Intelligence v1
+# GTM Outbound Intelligence — Company Intelligence v1
 
 This repository currently contains the first working checkpoint of the
 **Company Intelligence** engine. It establishes and demonstrates the durable
 records, catalogue layer, controlled evidence path, and decision loop:
 
-`Client / Seller -> Campaign -> Prospect Company -> Run -> Y -> C -> Evidence Requirement -> X -> E -> Assessment -> Assurance`
+`Client / Seller -> Campaign -> Target Company -> Run -> Y -> C -> Evidence Requirement -> X -> E -> Assessment -> Assurance`
 
 It also records every material run-state change as a transition event. The
 implementation deliberately does not include People Intelligence, signals,
@@ -60,28 +60,25 @@ activated only when it belongs to that Y and has criteria; the switch records
 why it happened and which records it affects. This is distinct from changing
 an assessment: it records a change in the route of inquiry, not a new fact.
 
-The existing HireVeda prototype files remain in place and are not used by this
-new package.
+Existing client-specific prototype files remain outside the tracked package and
+are not used by this module.
 
-## Client and prospect boundary
+## Client and target-company boundary
 
 The system is operated by a GTM engineer for a client/seller. The client owns
-the offer and campaign; the prospect company is the company being evaluated as
-a potential buyer. For example, HireVeda is the client/seller and an
-India-based company with a fresh leadership opening is the prospect. Every new
-guided run requires this client context, so reports and evidence do not imply
-that the client itself is being assessed.
+the offer and campaign; a target company is evaluated against that campaign.
+Client context is kept separate from target-company evidence, so reports never
+imply that the client itself is being assessed.
 
 ## Campaign choice is human-controlled
 
 In guided mode, the reasoning provider proposes several campaign options from
 the client brief. The full option set is saved first. The operator then
 selects exactly one option, creating a frozen client campaign strategy. A
-prospect company is attached later only when running account-level Company
-Intelligence for that chosen campaign.
-For HireVeda, a fresh leadership opening can be one campaign hypothesis, but
-it is not a mandatory system rule: another approved hypothesis, such as an
-expansion-related leadership need, can be selected instead.
+target company is attached only when the selected campaign is ready for
+account-level Company Intelligence. A fresh leadership opening can be one
+campaign hypothesis, but it is not a mandatory system rule; any approved
+hypothesis can be selected instead.
 
 Create a visible, API-free strategy review from a JSON input file with:
 
@@ -92,7 +89,7 @@ PYTHONPATH=src python3 -m company_intelligence strategy-review --input CLIENT_ST
 The resulting Markdown file shows every option and its business logic before
 selection. The companion JSON contains the selection ID needed to freeze one
 option with the `strategy-select` command. This workflow does not require a
-prospect company or call an external AI service; ChatGPT or a human can prepare
+target company or call an external AI service; ChatGPT or a human can prepare
 the contract-shaped option file for review.
 If the owner has **already selected** a campaign, use `campaign-register`
 with `{"client": {...}, "selected_campaign": {...}}` instead. It saves that

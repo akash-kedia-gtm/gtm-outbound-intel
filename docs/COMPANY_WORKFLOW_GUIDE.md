@@ -3,7 +3,8 @@
 This is the file-based, beginner-auditable route for the canonical *First
 Principles GTM Framework — Company Intelligence v3.0*. It starts after one
 campaign has been selected. The **client** owns the offer; each case concerns
-one **prospective company**. Do not treat the client as the prospect.
+one **target company** when the selected campaign is ready for account-level
+evaluation. Do not treat the client as the target company.
 
 Before a real test, use `docs/CAMPAIGN_TEST_HANDOFF_PROTOCOL.md` to prepare
 the complete campaign-to-test plan. Do not skip straight from the selected

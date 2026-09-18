@@ -1,6 +1,6 @@
 {
   "case_id": "replace-with-stable-case-id",
-  "company_name": "Replace with named prospective company",
+  "company_name": "Replace with named target company",
   "steps": {
     "0": {
       "campaign_id": "copy-from-selected-campaign-json",

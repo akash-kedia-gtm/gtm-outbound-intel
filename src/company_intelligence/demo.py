@@ -25,7 +25,7 @@ def run_demo(output_directory: Union[Path, str]) -> Dict[str, Path]:
     output_directory = Path(output_directory)
     store = CompanyIntelligenceStore(output_directory / "company_intelligence_demo.sqlite")
     client = store.save(ClientProfile(
-        "HireVeda", "https://hireveda.example", "Executive search for consequential leadership hires.",
+        "Example Client", "https://example-client.invalid", "Executive search for consequential leadership hires.",
     ))
     company = store.save(Company("Acme", "https://acme.example"))
     campaign = store.save(CampaignVersion(

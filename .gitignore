@@ -11,7 +11,7 @@ tmp/
 # Synced reference material and private working artifacts
 sources/
 *.docx
-HireVeda_Working_Context.md
+*_Working_Context.md
 
 # Local tooling metadata
 .env

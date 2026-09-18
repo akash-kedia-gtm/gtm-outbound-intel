@@ -29,7 +29,7 @@ class CampaignSelectionTests(unittest.TestCase):
 
     def test_operator_selects_one_stored_option_before_a_run_is_created(self):
         selection = self.service.propose(
-            ClientInput("HireVeda", "https://hireveda.example", "Executive search"),
+            ClientInput("Example Client", "https://example-client.invalid", "Executive search"),
             CampaignIntent(product_offer="Executive search", objective="Find qualified prospects"),
         )
         self.assertEqual(selection.status, "proposed")
@@ -51,7 +51,7 @@ class CampaignSelectionTests(unittest.TestCase):
 
     def test_operator_cannot_select_an_unproposed_campaign_or_select_twice(self):
         selection = self.service.propose(
-            ClientInput("HireVeda", "https://hireveda.example", "Executive search"),
+            ClientInput("Example Client", "https://example-client.invalid", "Executive search"),
             CampaignIntent(),
         )
         with self.assertRaisesRegex(ValueError, "one of the proposed"):

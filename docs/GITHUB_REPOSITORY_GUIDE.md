@@ -19,7 +19,7 @@ working file.
 
 - `sources/` — synced reference material governed by the project instructions.
 - `tmp/` and SQLite databases — local runtime state and scratch material.
-- Private HireVeda documents, working context, and exports.
+- Private client documents, working context, and exports.
 - Prototype helper scripts whose ownership and intended publication have not
   been reviewed.
 
