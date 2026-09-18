@@ -1,6 +1,8 @@
 # Persistent leadership vacancy — execution-path audit
 
 Date: 2026-09-18. This is a **readiness audit**, not a live company test.
+The table below records the state found **before** the same-day software-gate
+repair; the current state is summarized after the table.
 The user selected the hypothesis: a consequential leadership role that remains
 publicly active for at least 45 days may justify specialist search support,
 especially when the mandate is narrow or has been reposted.
@@ -28,17 +30,28 @@ especially when the mandate is narrow or has been reposted.
 
 ## Verdict
 
-**Not ready to claim a live campaign test.** The 73 passing tests are
-unit/synthetic checks. A Git commit is a saved snapshot, not a plan generator
-or execution agent. Codex authored the plan; the program currently validates
-some contracts and sequence steps but does not generate or require the entire
-plan before `company-start`.
+**Not ready to claim a live campaign test.** At the initial audit, 73 passing
+tests were unit/synthetic checks. A Git commit is a saved snapshot, not a plan
+generator or execution agent. Codex authored the plan; the program validated
+some contracts and sequence steps but did not require a selected plan before
+`company-start`.
 
-Before a real pilot, close the direct-selected-campaign and persisted-plan
-gate, obtain the owner's review of the complete brief and choice among plans,
-approve campaign Steps 0–5, then start a named-company case. Clay execution
+Before a real pilot, obtain the owner's review of the complete brief and
+choice among plans, approve campaign Steps 0–5, then start a named-company
+case. If Plan B is selected, identify its actual historical source and price
+before representing it as a fixed-cost executable route. Clay execution
 requires separate explicit approval after checking the live Actions and Data
 Credit preview.
+
+## Same-day repair, without a live pilot
+
+The local code now supports registering a campaign already selected by the
+owner, persisting an exact plan choice from a validated multi-plan portfolio,
+and refusing a new company case without that stored choice and approved
+Steps 0–5. Reviews reject a plan export changed after selection. The updated
+suite has 75 passing **unit/synthetic** checks. This repairs the software
+entrypoint but does not retroactively approve the HireVeda campaign brief,
+select Plan A/B/C, create a real-company case, or provide live job evidence.
 
 The 45-day distinction is material: Plan A's old posting date plus current
 listing is a **screening proxy**, not proof that the same mandate remained

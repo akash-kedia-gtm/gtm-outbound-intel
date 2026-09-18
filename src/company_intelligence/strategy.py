@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Dict, Union
 
@@ -48,6 +49,34 @@ def select_strategy(database_path: Union[Path, str], selection_id: str, campaign
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(campaign.to_dict(), indent=2, sort_keys=True) + "\n")
     return target
+
+
+def register_direct_selected_campaign(input_path: Union[Path, str],
+                                      output_directory: Union[Path, str]) -> Dict[str, Path]:
+    """Save a campaign the owner already selected; do not invent alternatives."""
+    payload = json.loads(Path(input_path).read_text())
+    try:
+        client = ClientInput(**payload["client"])
+        chosen = CampaignProposal(**payload["selected_campaign"])
+    except (KeyError, TypeError) as error:
+        raise ValueError("Direct campaign input requires client and selected_campaign") from error
+    output_directory = Path(output_directory)
+    database_path = output_directory / "strategy.sqlite"
+    campaign_path = output_directory / "selected_campaign.json"
+    if database_path.exists() or campaign_path.exists():
+        raise ValueError("Direct campaign output already exists; do not overwrite a saved selection")
+    store = CompanyIntelligenceStore(database_path)
+    from .runtime import validate_client_input
+    checked = validate_client_input(client)
+    saved_client = store.save(ClientProfile(
+        checked.client_name, checked.client_url, checked.offer_summary,
+        approved_proof_points=checked.approved_proof_points or [],
+    ))
+    selection = store.save(CampaignSelection(saved_client.client_id, [asdict(chosen)]))
+    campaign = CampaignSelectionService(store, None).choose(selection.selection_id, chosen.name)
+    output_directory.mkdir(parents=True, exist_ok=True)
+    campaign_path.write_text(json.dumps(campaign.to_dict(), indent=2, sort_keys=True) + "\n")
+    return {"database": database_path, "campaign": campaign_path}
 
 
 def render_strategy_review(store: CompanyIntelligenceStore, selection: CampaignSelection) -> str:

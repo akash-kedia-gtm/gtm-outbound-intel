@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from company_intelligence.plan_portfolio import create_execution_plan_portfolio, select_execution_plan
-from company_intelligence.schemas import CampaignVersion
+from company_intelligence.schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion, ClientProfile
+from company_intelligence.storage import CompanyIntelligenceStore
 
 
 def brief():
@@ -51,7 +52,17 @@ class PlanPortfolioTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             campaign_path = root / "campaign.json"
-            campaign_path.write_text(json.dumps(CampaignVersion("Campaign", "Hypothesis", "v1").to_dict()))
+            store = CompanyIntelligenceStore(root / "strategy.sqlite")
+            client = store.save(ClientProfile("Test seller", "https://seller.example", "Executive search"))
+            human_selection = store.save(CampaignSelection(client.client_id, [{"name": "Campaign"}],
+                                                           selected_campaign_name="Campaign", status="selected"))
+            campaign = store.save(CampaignVersion("Campaign", "Hypothesis", "v1", client_id=client.client_id,
+                                                  selection_id=human_selection.selection_id))
+            campaign_brief = brief()
+            store.save(CampaignBrief(campaign.campaign_id, campaign_brief["product_offer"],
+                                     campaign_brief["target_company_context"], campaign_brief["objective"],
+                                     campaign_brief["company_decision"], campaign_brief["prediction_target"]))
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
             input_path = root / "input.json"
             input_path.write_text(json.dumps({
                 "campaign_brief": brief(),
@@ -64,8 +75,15 @@ class PlanPortfolioTests(unittest.TestCase):
             self.assertEqual(portfolio["execution_plans"][1]["cost_model"]["scenario_credits"]["1000"], 1500)
             self.assertIn("Eventual target designations", outputs["brief"].read_text())
 
-            selected = select_execution_plan(outputs["portfolio_json"], "formula-first", root / "selected.json")
-            self.assertEqual(json.loads(selected.read_text())["plan_selection"]["status"], "selected")
+            selected = select_execution_plan(outputs["portfolio_json"], "formula-first", root / "selected.json",
+                                             store.database_path, "Test CEO")
+            selected_data = json.loads(selected.read_text())
+            self.assertEqual(selected_data["plan_selection"]["status"], "selected")
+            saved = store.get(CampaignPlanSelection, selected_data["plan_selection_id"])
+            self.assertEqual(saved.selected_plan_id, "formula-first")
+            with self.assertRaisesRegex(ValueError, "already has a selected plan"):
+                select_execution_plan(outputs["portfolio_json"], "semantic-ai", root / "other.json",
+                                      store.database_path, "Test CEO")
 
     def test_ai_must_explain_why_formula_is_insufficient(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

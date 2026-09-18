@@ -15,7 +15,8 @@ campaign to a company file or an enrichment.
 - `holistic_campaign_brief.md`: useful context for the entire campaign, not a
   substitute for the numbered reasoning steps.
 - `selected_plan.json`: the human-selected **preliminary** route from the
-  portfolio; not permission to run it across all rows.
+  portfolio, with a `plan_selection_id` bound to the exact campaign version
+  in SQLite; not permission to run it across all rows.
 - `campaign_framework_draft.json`: proposed campaign-specific Steps 0–5;
   start with `data/templates/campaign_framework_draft.json`. Review
   with the CEO; only explicit approval stores an immutable snapshot for this
@@ -73,7 +74,7 @@ Only after you approve the actual contents, explicitly freeze that version:
 
 ```bash
 PYTHONPATH=src python3 -m company_intelligence campaign-frame-approve --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --input CAMPAIGN_FRAME_DRAFT.json --approved-by YOUR_NAME
-PYTHONPATH=src python3 -m company_intelligence company-start --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --framework-id APPROVED_FRAME_ID --company-name 'Prospect Ltd' --company-url https://prospect.example --budget 2 --output COMPANY_CASE.json
+PYTHONPATH=src python3 -m company_intelligence company-start --database STRATEGY.sqlite --campaign-id CAMPAIGN_ID --framework-id APPROVED_FRAME_ID --plan-selection-id PLAN_SELECTION_ID --company-name 'Prospect Ltd' --company-url https://prospect.example --budget 2 --output COMPANY_CASE.json
 PYTHONPATH=src python3 -m company_intelligence framework-review --database STRATEGY.sqlite --campaign SELECTED_CAMPAIGN.json --case COMPANY_CASE.json --selected-plan SELECTED_PLAN.json --output-dir outputs/framework_review
 ```
 
@@ -86,7 +87,8 @@ PYTHONPATH=src python3 -m company_intelligence operator-plan --database STRATEGY
 Both commands compare the case against its stored run and approved campaign
 snapshot; they refuse a changed campaign or company identity. Changing Steps
 0–5 requires a new campaign version and a new approval. `company-start`
-records a run but does not verify the company's identity (Step 8) or spend
+refuses to create a run without the campaign's stored human-selected plan.
+It records a run but does not verify the company's identity (Step 8) or spend
 credits. The bundled `demo` and `benchmarks` are synthetic internal examples,
 not a shortcut for a real campaign.
 

@@ -44,7 +44,8 @@ class CampaignSelectionTests(unittest.TestCase):
         self.assertEqual(campaign.selection_id, selection.selection_id)
         with self.assertRaisesRegex(ValueError, "approved framework"):
             start_prospect_run(self.store, campaign.campaign_id,
-                               CompanyInput("Prospect Co", "https://prospect.example", 8), "missing-frame")
+                               CompanyInput("Prospect Co", "https://prospect.example", 8),
+                               "missing-frame", "missing-plan")
         with self.store._connection() as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
 

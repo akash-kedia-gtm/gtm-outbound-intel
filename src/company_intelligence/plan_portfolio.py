@@ -7,12 +7,14 @@ the named-company reasoning or authorize Step 10 evidence execution.
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
 from .catalogue.loader import load_bundled_canonical_catalogue
 from .catalogue.ai_models import load_bundled_clay_use_ai_costs
-from .schemas import CampaignVersion
+from .schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion
+from .storage import CompanyIntelligenceStore
 
 
 BRIEF_REQUIRED = {
@@ -91,14 +93,60 @@ def create_execution_plan_portfolio(
 
 
 def select_execution_plan(
-    portfolio_path: Union[Path, str], plan_id: str, output_path: Union[Path, str]
+    portfolio_path: Union[Path, str], plan_id: str, output_path: Union[Path, str],
+    database_path: Union[Path, str], selected_by: str,
 ) -> Path:
-    """Record one preliminary route; Step 10 still requires a named-company case."""
+    """Persist one human-selected route for an exact campaign version."""
+    if not selected_by or not selected_by.strip():
+        raise ValueError("A human plan selector is required")
+    target = Path(output_path)
+    if target.exists():
+        raise ValueError("Selected plan output already exists; do not overwrite a prior choice")
     portfolio = json.loads(Path(portfolio_path).read_text())
     if portfolio.get("selection", {}).get("status") != "pending_human_selection":
         raise ValueError("This execution-plan portfolio has already been selected")
+    store = CompanyIntelligenceStore(database_path)
+    campaign = store.get(CampaignVersion, portfolio.get("campaign_id", ""))
+    if campaign is None or not campaign.selection_id:
+        raise ValueError("Plan selection requires a stored human-selected campaign")
+    campaign_selection = store.get(CampaignSelection, campaign.selection_id)
+    if (campaign_selection is None or campaign_selection.status != "selected"
+            or campaign_selection.selected_campaign_name != campaign.name
+            or campaign_selection.client_id != campaign.client_id):
+        raise ValueError("Plan selection requires the exact human-selected campaign")
+    if portfolio.get("campaign_name") != campaign.name:
+        raise ValueError("Plan portfolio belongs to a different campaign")
+    brief = portfolio.get("campaign_brief", {})
+    _validate_brief(brief)
+    stored_briefs = store.list_by(CampaignBrief, "campaign_id", campaign.campaign_id)
+    if len(stored_briefs) != 1:
+        raise ValueError("Plan selection requires one stored campaign brief")
+    stored_brief = stored_briefs[0]
+    for key in ("product_offer", "target_company_context", "objective",
+                "company_decision", "prediction_target"):
+        if brief.get(key) != getattr(stored_brief, key):
+            raise ValueError("Holistic plan brief differs from selected campaign: {}".format(key))
+    if (brief.get("campaign_id") != campaign.campaign_id
+            or brief.get("campaign_name") != campaign.name
+            or brief.get("campaign_hypothesis") != campaign.hypothesis):
+        raise ValueError("Holistic plan brief belongs to a different campaign version")
+    plans = portfolio.get("execution_plans", [])
+    if len(plans) < 2:
+        raise ValueError("Plan selection requires at least two reviewed alternatives")
+    capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
+    ai_models = load_bundled_clay_use_ai_costs()
+    normalized = [_normalize_plan(item, capabilities, ai_models) for item in plans]
+    if normalized != plans:
+        raise ValueError("Plan portfolio costs or capabilities changed after review")
+    if len({item["plan_id"] for item in plans}) != len(plans):
+        raise ValueError("Execution plan IDs must be unique")
+    cap = float(brief["volume_and_budget"]["maximum_credits_per_row"])
+    if any(item["cost_model"]["worst_case_credits_per_row"] > cap for item in plans):
+        raise ValueError("Plan portfolio exceeds the campaign credit cap")
+    if store.list_by(CampaignPlanSelection, "campaign_id", campaign.campaign_id):
+        raise ValueError("This campaign version already has a selected plan; use a new campaign version")
     selected = next(
-        (item for item in portfolio["execution_plans"] if item["plan_id"] == plan_id), None
+        (item for item in plans if item["plan_id"] == plan_id), None
     )
     if selected is None:
         raise ValueError("Selected plan must be one of the reviewed execution plans")
@@ -110,10 +158,44 @@ def select_execution_plan(
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
         "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
     }
-    target = Path(output_path)
+    digest = _selection_digest(result)
+    selection = store.save(CampaignPlanSelection(
+        campaign_id=campaign.campaign_id, campaign_version=campaign.version,
+        selected_plan_id=plan_id, selected_export=result, content_sha256=digest,
+        selected_by=selected_by.strip(),
+    ))
+    result = {**result, "plan_selection_id": selection.plan_selection_id}
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    with target.open("x") as handle:
+        handle.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
     return target
+
+
+def _selection_digest(value: Dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def require_selected_plan(store: CompanyIntelligenceStore, campaign_id: str,
+                          plan_selection_id: str) -> CampaignPlanSelection:
+    campaign = store.get(CampaignVersion, campaign_id)
+    selection = store.get(CampaignPlanSelection, plan_selection_id)
+    if (campaign is None or selection is None or selection.campaign_id != campaign_id
+            or selection.campaign_version != campaign.version):
+        raise ValueError("Company case requires a selected plan for this exact campaign version")
+    if selection.content_sha256 != _selection_digest(selection.selected_export):
+        raise ValueError("Stored selected plan has changed since human selection")
+    if (selection.selected_export.get("plan_selection", {}).get("selected_plan_id")
+            != selection.selected_plan_id):
+        raise ValueError("Stored selected plan ID no longer matches its approval")
+    return selection
+
+
+def validate_selected_plan_export(selection: CampaignPlanSelection, export: Dict[str, Any]) -> None:
+    supplied = dict(export)
+    if supplied.pop("plan_selection_id", None) != selection.plan_selection_id:
+        raise ValueError("Selected plan export has the wrong plan selection ID")
+    if supplied != selection.selected_export:
+        raise ValueError("Selected plan export differs from the stored human choice")
 
 
 def _validate_brief(brief: Dict[str, Any]) -> None:

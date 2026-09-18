@@ -12,7 +12,7 @@ from .demo import run_demo
 from .discovery import create_company_discovery_plan
 from .framework_workflow import create_framework_review, create_operator_plan
 from .plan_portfolio import create_execution_plan_portfolio, select_execution_plan
-from .strategy import create_strategy_review, select_strategy
+from .strategy import create_strategy_review, register_direct_selected_campaign, select_strategy
 
 
 def main() -> None:
@@ -30,6 +30,9 @@ def main() -> None:
     select.add_argument("--selection-id", required=True)
     select.add_argument("--campaign-name", required=True)
     select.add_argument("--output", type=Path, default=Path("outputs/strategy_review/selected_campaign.json"))
+    direct = subcommands.add_parser("campaign-register", help="save a campaign already chosen by the owner")
+    direct.add_argument("--input", type=Path, required=True)
+    direct.add_argument("--output-dir", type=Path, required=True)
     discovery = subcommands.add_parser(
         "discovery-plan", help="retired: legacy route skipped canonical steps 2–9",
     )
@@ -45,6 +48,8 @@ def main() -> None:
     plan_select = subcommands.add_parser("plan-select", help="freeze one reviewed execution plan")
     plan_select.add_argument("--portfolio", type=Path, required=True)
     plan_select.add_argument("--plan-id", required=True)
+    plan_select.add_argument("--database", type=Path, required=True)
+    plan_select.add_argument("--selected-by", required=True)
     plan_select.add_argument("--output", type=Path, default=Path("outputs/plan_review/selected_plan.json"))
     frame_review = subcommands.add_parser("campaign-frame-review", help="validate campaign Steps 0–5 without approval")
     frame_review.add_argument("--database", type=Path, required=True)
@@ -59,6 +64,7 @@ def main() -> None:
     company_start.add_argument("--database", type=Path, required=True)
     company_start.add_argument("--campaign-id", required=True)
     company_start.add_argument("--framework-id", required=True)
+    company_start.add_argument("--plan-selection-id", required=True)
     company_start.add_argument("--company-name", required=True)
     company_start.add_argument("--company-url", required=True)
     company_start.add_argument("--budget", type=float, required=True)
@@ -94,6 +100,11 @@ def main() -> None:
     if arguments.command == "strategy-select":
         path = select_strategy(arguments.database, arguments.selection_id, arguments.campaign_name, arguments.output)
         print("Selected campaign: {}".format(path))
+    if arguments.command == "campaign-register":
+        outputs = register_direct_selected_campaign(arguments.input, arguments.output_dir)
+        print("Saved directly selected campaign:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
     if arguments.command == "discovery-plan":
         outputs = create_company_discovery_plan(arguments.campaign, arguments.input, arguments.output_dir)
         print("Created company discovery plan:")
@@ -105,7 +116,8 @@ def main() -> None:
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
     if arguments.command == "plan-select":
-        path = select_execution_plan(arguments.portfolio, arguments.plan_id, arguments.output)
+        path = select_execution_plan(arguments.portfolio, arguments.plan_id, arguments.output,
+                                     arguments.database, arguments.selected_by)
         print("Selected execution plan: {}".format(path))
     if arguments.command == "campaign-frame-review":
         result = review_campaign_frame_file(arguments.database, arguments.campaign_id, arguments.input)
@@ -116,6 +128,7 @@ def main() -> None:
         print("Approved campaign frame: {} (SHA-256: {})".format(frame.framework_id, frame.content_sha256))
     if arguments.command == "company-start":
         path = start_company_case_file(arguments.database, arguments.campaign_id, arguments.framework_id,
+                                       arguments.plan_selection_id,
                                        arguments.company_name, arguments.company_url, arguments.budget, arguments.output)
         print("Started company case: {}".format(path))
     if arguments.command == "framework-review":

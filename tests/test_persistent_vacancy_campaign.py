@@ -8,6 +8,8 @@ from pathlib import Path
 from company_intelligence.campaign_framework import approve_campaign_frame, start_company_case_file
 from company_intelligence.framework_workflow import create_framework_review
 from company_intelligence.schemas import CampaignBrief, CampaignSelection, CampaignVersion, ClientProfile
+from company_intelligence.schemas import CampaignPlanSelection
+from company_intelligence.plan_portfolio import _selection_digest
 from company_intelligence.storage import CompanyIntelligenceStore
 
 
@@ -70,7 +72,24 @@ class PersistentVacancyCampaignTests(unittest.TestCase):
                 ]},
             }
             frame = approve_campaign_frame(store, campaign.campaign_id, steps, "Synthetic test only")
+            selected_export = {
+                "campaign_id": campaign.campaign_id,
+                "plan_selection": {"status": "selected", "selected_plan_id": "synthetic-route"},
+                "campaign_brief": {
+                    "product_offer": brief.product_offer,
+                    "target_company_context": brief.target_company_context,
+                    "objective": brief.objective,
+                    "company_decision": brief.company_decision,
+                    "prediction_target": brief.prediction_target,
+                },
+                "selected_plan": {"plan_id": "synthetic-route", "evidence_steps": []},
+            }
+            plan_selection = store.save(CampaignPlanSelection(
+                campaign.campaign_id, campaign.version, "synthetic-route", selected_export,
+                _selection_digest(selected_export), "Synthetic test only",
+            ))
             company_case = start_company_case_file(database, campaign.campaign_id, frame.framework_id,
+                                                   plan_selection.plan_selection_id,
                                                    "Example Company", "https://example.example", 0,
                                                    root / "company_case.json")
             campaign_path = root / "selected_campaign.json"

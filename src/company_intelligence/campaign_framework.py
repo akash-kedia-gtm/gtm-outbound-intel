@@ -102,6 +102,10 @@ def validate_bound_case(store: CompanyIntelligenceStore, case: Dict[str, Any],
             raise ValueError("Campaign export differs from the run's selected campaign: {}".format(field))
     if case.get("campaign_framework_id") != run.campaign_framework_id:
         raise ValueError("Company case references a different campaign framework than its run")
+    from .plan_portfolio import require_selected_plan
+    if case.get("plan_selection_id") != run.plan_selection_id:
+        raise ValueError("Company case references a different selected plan than its run")
+    require_selected_plan(store, run.campaign_id, run.plan_selection_id or "")
     frame = require_approved_frame(store, run.campaign_id, run.campaign_framework_id or "")
     if case.get("campaign_framework_sha256") != frame.content_sha256:
         raise ValueError("Company case has the wrong approved campaign frame revision")
@@ -126,7 +130,8 @@ def review_campaign_frame_file(database_path: Union[Path, str], campaign_id: str
 
 
 def start_company_case_file(database_path: Union[Path, str], campaign_id: str,
-                            framework_id: str, company_name: str, company_url: str,
+                            framework_id: str, plan_selection_id: str,
+                            company_name: str, company_url: str,
                             budget: float, output_path: Union[Path, str]) -> Path:
     """Start one named-company case under the approved, immutable campaign frame."""
     target = Path(output_path)
@@ -135,7 +140,8 @@ def start_company_case_file(database_path: Union[Path, str], campaign_id: str,
     from .runtime import CompanyInput, start_prospect_run
 
     store = CompanyIntelligenceStore(database_path)
-    run = start_prospect_run(store, campaign_id, CompanyInput(company_name, company_url, budget), framework_id)
+    run = start_prospect_run(store, campaign_id, CompanyInput(company_name, company_url, budget),
+                             framework_id, plan_selection_id)
     frame = require_approved_frame(store, campaign_id, framework_id)
     company = store.get(Company, run.company_id)
     case = {
@@ -143,6 +149,7 @@ def start_company_case_file(database_path: Union[Path, str], campaign_id: str,
         "company_name": company.name, "company_url": company.website_url,
         "campaign_framework_id": frame.framework_id,
         "campaign_framework_sha256": frame.content_sha256,
+        "plan_selection_id": run.plan_selection_id,
         "steps": json.loads(json.dumps(frame.steps)),
     }
     target.parent.mkdir(parents=True, exist_ok=True)

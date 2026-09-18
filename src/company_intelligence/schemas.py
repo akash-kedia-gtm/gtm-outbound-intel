@@ -206,11 +206,26 @@ class CampaignFramework(Record):
 
 
 @dataclass
+class CampaignPlanSelection(Record):
+    """Immutable human choice from a validated campaign-level plan portfolio."""
+
+    campaign_id: str
+    campaign_version: str
+    selected_plan_id: str
+    selected_export: Dict[str, Any]
+    content_sha256: str
+    selected_by: str
+    plan_selection_id: str = field(default_factory=new_id)
+    selected_at: str = field(default_factory=now_utc)
+
+
+@dataclass
 class Run(Record):
     company_id: str
     campaign_id: str
     budget: float
     campaign_framework_id: Optional[str] = None
+    plan_selection_id: Optional[str] = None
     run_id: str = field(default_factory=new_id)
     budget_used: float = 0.0
     status: RunStatus = RunStatus.DRAFT

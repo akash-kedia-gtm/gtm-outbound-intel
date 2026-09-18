@@ -87,16 +87,22 @@ tests closes an unimplemented workflow gate.
 
 ## After the user reviews the plan
 
-1. Save the approved campaign-specific Steps 0–5 as a versioned frame.
-2. Save the chosen preliminary plan. A plan choice is not permission to run
+1. Save the directly selected campaign (when the owner already chose it)
+   without inventing alternative campaign options.
+2. Save the chosen preliminary plan in SQLite, linked to that exact campaign
+   version. A plan choice is not permission to run
    Clay for every company.
-3. Start one named-company case under the approved frame. Work through
+3. Approve campaign-specific Steps 0–5 as a versioned frame after owner review.
+4. Start one named-company case under both approved records. Work through
    Steps 6–9 and audit the ledger before Step 10.
-4. Adapt the selected plan to that company's remaining unknowns and render
+5. Adapt the selected plan to that company's remaining unknowns and render
    an operator plan. Reconfirm live prices and approval before any paid call.
-5. Record factual results, assess them separately, and choose one of the
+6. Record factual results, assess them separately, and choose one of the
    four Step 11 actions. Preserve source, cost, limitations, and history.
 
 The current CLI exposes these gates as separate commands; it does not yet
 contain a single orchestration command that generates the whole plan. This
-protocol is the planning handoff that Codex must follow consistently.
+protocol is the planning handoff that Codex must follow consistently. The
+`company-start` entrypoint now checks for a persisted selected plan as well as
+an approved campaign frame; it does not judge whether the owner made a wise
+choice or authorize credit use.

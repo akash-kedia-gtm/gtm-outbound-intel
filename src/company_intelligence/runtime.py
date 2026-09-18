@@ -137,17 +137,21 @@ class CampaignSelectionService:
 
 
 def start_prospect_run(store: CompanyIntelligenceStore, campaign_id: str,
-                       company_input: CompanyInput, framework_id: str) -> Run:
-    """Begin a company case only under its approved campaign-specific frame."""
+                       company_input: CompanyInput, framework_id: str,
+                       plan_selection_id: str) -> Run:
+    """Begin a case only under approved campaign reasoning and a chosen plan."""
     frame = require_approved_frame(store, campaign_id, framework_id)
+    from .plan_portfolio import require_selected_plan
+    plan = require_selected_plan(store, campaign_id, plan_selection_id)
     validated = validate_company_input(company_input)
     company = store.save(Company(validated.company_name, validated.company_url))
     run = store.save(Run(company.company_id, campaign_id, validated.budget,
-                         campaign_framework_id=frame.framework_id))
+                         campaign_framework_id=frame.framework_id,
+                         plan_selection_id=plan.plan_selection_id))
     store.record_transition(TransitionEvent(
         run_id=run.run_id, from_state=RunStatus.DRAFT.value, to_state=RunStatus.ACTIVE.value,
-        reason="Approved campaign frame attached to a prospective company; identity still requires Step 8.",
-        affected_object_ids=[frame.framework_id, company.company_id], decision_author="system",
+        reason="Approved campaign frame and selected preliminary plan attached; identity still requires Step 8.",
+        affected_object_ids=[frame.framework_id, plan.plan_selection_id, company.company_id], decision_author="system",
     ), next_status=RunStatus.ACTIVE)
     return store.get(Run, run.run_id)
 

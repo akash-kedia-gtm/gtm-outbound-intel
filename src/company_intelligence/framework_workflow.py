@@ -316,8 +316,13 @@ def create_framework_review(case_path: Union[Path, str], campaign_path: Union[Pa
     campaign = json.loads(Path(campaign_path).read_text())
     from .campaign_framework import validate_bound_case
     from .storage import CompanyIntelligenceStore
-    validate_bound_case(CompanyIntelligenceStore(database_path), case, campaign)
-    selected = json.loads(Path(selected_plan_path).read_text()) if selected_plan_path else None
+    store = CompanyIntelligenceStore(database_path)
+    validate_bound_case(store, case, campaign)
+    from .plan_portfolio import require_selected_plan, validate_selected_plan_export
+    selection = require_selected_plan(store, campaign["campaign_id"], case["plan_selection_id"])
+    if selected_plan_path:
+        validate_selected_plan_export(selection, json.loads(Path(selected_plan_path).read_text()))
+    selected = selection.selected_export
     review = review_case(case, campaign, selected)
     target = Path(output_directory)
     target.mkdir(parents=True, exist_ok=True)
@@ -355,8 +360,12 @@ def create_operator_plan(case_path: Union[Path, str], campaign_path: Union[Path,
     campaign = json.loads(Path(campaign_path).read_text())
     from .campaign_framework import validate_bound_case
     from .storage import CompanyIntelligenceStore
-    validate_bound_case(CompanyIntelligenceStore(database_path), case, campaign)
-    selected = json.loads(Path(selected_plan_path).read_text())
+    store = CompanyIntelligenceStore(database_path)
+    validate_bound_case(store, case, campaign)
+    from .plan_portfolio import require_selected_plan, validate_selected_plan_export
+    selection = require_selected_plan(store, campaign["campaign_id"], case["plan_selection_id"])
+    validate_selected_plan_export(selection, json.loads(Path(selected_plan_path).read_text()))
+    selected = selection.selected_export
     review = review_case(case, campaign, selected)
     if not review["operator_plan_ready"]:
         entry = next(entry for entry in review["ledger"] if entry["status"] in {"pending", "blocked"})

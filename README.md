@@ -94,6 +94,9 @@ selection. The companion JSON contains the selection ID needed to freeze one
 option with the `strategy-select` command. This workflow does not require a
 prospect company or call an external AI service; ChatGPT or a human can prepare
 the contract-shaped option file for review.
+If the owner has **already selected** a campaign, use `campaign-register`
+with `{"client": {...}, "selected_campaign": {...}}` instead. It saves that
+one chosen campaign without fabricating extra options or requesting a company.
 
 ## Canonical Company Intelligence workflow
 
@@ -119,7 +122,11 @@ Create that review with:
 PYTHONPATH=src python3 -m company_intelligence plan-review --campaign SELECTED_CAMPAIGN.json --input PLAN_PORTFOLIO.json --output-dir outputs/plan_review
 ```
 
-Record the human choice with `plan-select`. The reusable decision rules and
+Record the human choice with `plan-select --database STRATEGY.sqlite
+--portfolio EXECUTION_PLAN_PORTFOLIO.json --plan-id PLAN_ID --selected-by NAME
+--output SELECTED_PLAN.json`. The exact plan is now saved in SQLite and bound
+to later company cases; an arbitrary edited plan export cannot replace it.
+The reusable decision rules and
 the 2026-09-16 Clay CPJ lessons are recorded in
 `docs/CPJ_PLANNING_STANDARD.md`.
 
@@ -137,6 +144,7 @@ PYTHONPATH=src python3 -m company_intelligence framework-review --database STRAT
 
 The review lists all twelve steps as complete, pending, blocked, or not
 reached. It can run with an incomplete case and shows exactly what is missing.
+It reads the stored plan choice and rejects a changed plan export.
 Step 10 accepts only still-unknown evidence requirements and exact Company-
 scoped X IDs in the human-selected preliminary plan, checks the per-row cap,
 and does not execute Clay. Once Steps 0–10 pass, render a manual operator plan:

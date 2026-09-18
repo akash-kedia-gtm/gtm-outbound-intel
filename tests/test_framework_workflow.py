@@ -8,7 +8,9 @@ from company_intelligence.framework_workflow import (
 )
 from company_intelligence.schemas import CampaignVersion
 from company_intelligence.schemas import CampaignBrief, CampaignSelection, ClientProfile
+from company_intelligence.schemas import CampaignPlanSelection
 from company_intelligence.campaign_framework import approve_campaign_frame, start_company_case_file
+from company_intelligence.plan_portfolio import _selection_digest
 from company_intelligence.storage import CompanyIntelligenceStore
 
 
@@ -16,6 +18,7 @@ def example():
     campaign = CampaignVersion("Chosen campaign", "Hypothesis", "v1", selection_id="human-selection").to_dict()
     selected = {
         "campaign_id": campaign["campaign_id"],
+        "plan_selection_id": "plan-selection-one",
         "plan_selection": {"status": "selected", "selected_plan_id": "p1"},
         "campaign_brief": {
             "product_offer": "Search service", "target_company_context": "Growth firm",
@@ -76,9 +79,18 @@ def bound_example(root, case, campaign):
     first = case["steps"]["1"]
     store.save(CampaignBrief(campaign_record.campaign_id, first["offer"], first["target_context"],
                              first["objective"], first["company_decision"], first["prediction"]))
+    selected_export = example()[2]
+    selected_export["campaign_id"] = campaign_record.campaign_id
+    selected_export.pop("plan_selection_id")
+    plan_selection = store.save(CampaignPlanSelection(
+        campaign_record.campaign_id, campaign_record.version, "p1", selected_export,
+        _selection_digest(selected_export), "Synthetic test selector",
+        plan_selection_id="plan-selection-one",
+    ))
     frame = approve_campaign_frame(store, campaign_record.campaign_id,
                                    {str(i): case["steps"][str(i)] for i in range(6)}, "Test reviewer")
     case_path = start_company_case_file(database, campaign_record.campaign_id, frame.framework_id,
+                                        plan_selection.plan_selection_id,
                                         case["company_name"], "https://prospect.example", 1, root / "case.json")
     started = json.loads(case_path.read_text())
     started["steps"].update({key: value for key, value in case["steps"].items() if int(key) > 5})

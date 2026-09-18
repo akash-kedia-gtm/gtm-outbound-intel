@@ -77,7 +77,34 @@ class CampaignFrameworkTests(unittest.TestCase):
             frame_id = json.loads(case_path.read_text())["campaign_framework_id"]
             with self.assertRaisesRegex(ValueError, "already exists"):
                 start_company_case_file(database, campaign["campaign_id"], frame_id,
+                                        "plan-selection-one",
                                         "Another", "https://another.example", 0, case_path)
+            with store._connection() as connection:
+                before = connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+            with self.assertRaisesRegex(ValueError, "selected plan"):
+                start_company_case_file(database, campaign["campaign_id"], frame_id,
+                                        "missing-plan", "Another", "https://another.example", 0,
+                                        root / "should-not-exist.json")
+            with store._connection() as connection:
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0], before)
+            self.assertFalse((root / "should-not-exist.json").exists())
+
+    def test_review_rejects_plan_export_different_from_stored_choice(self):
+        case, campaign, selected = example()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database, case_path = bound_example(root, case, campaign)
+            campaign_path = root / "campaign.json"
+            plan_path = root / "selected.json"
+            campaign_path.write_text(json.dumps(campaign))
+            selected["selected_plan"]["plan_id"] = "different-route"
+            plan_path.write_text(json.dumps(selected))
+            with self.assertRaisesRegex(ValueError, "differs from the stored human choice"):
+                create_framework_review(case_path, campaign_path, root / "audit", plan_path,
+                                        database_path=database)
+            with self.assertRaisesRegex(ValueError, "differs from the stored human choice"):
+                create_operator_plan(case_path, campaign_path, plan_path, root / "operator.md",
+                                     database_path=database)
 
     def test_company_identity_and_other_campaign_framework_cannot_be_substituted(self):
         case, campaign, selected = example()

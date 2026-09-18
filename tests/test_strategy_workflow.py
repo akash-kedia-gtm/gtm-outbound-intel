@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from company_intelligence.strategy import create_strategy_review, select_strategy
+from company_intelligence.strategy import create_strategy_review, register_direct_selected_campaign, select_strategy
+from company_intelligence.schemas import CampaignSelection, CampaignVersion
+from company_intelligence.storage import CompanyIntelligenceStore
 
 
 def option(name):
@@ -16,6 +18,25 @@ def option(name):
 
 
 class StrategyWorkflowTests(unittest.TestCase):
+    def test_owner_selected_campaign_can_be_saved_without_fake_options_or_company(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = root / "direct.json"
+            source.write_text(json.dumps({
+                "client": {"client_name": "HireVeda", "client_url": "https://hireveda.example",
+                           "offer_summary": "Executive search"},
+                "selected_campaign": option("Persistent leadership vacancy"),
+            }))
+            outputs = register_direct_selected_campaign(source, root / "saved")
+            campaign = CampaignVersion.from_dict(json.loads(outputs["campaign"].read_text()))
+            store = CompanyIntelligenceStore(outputs["database"])
+            selection = store.get(CampaignSelection, campaign.selection_id)
+            self.assertEqual(selection.status, "selected")
+            self.assertEqual(len(selection.campaign_options), 1)
+            self.assertIsNone(selection.company_id)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                register_direct_selected_campaign(source, root / "saved")
+
     def test_file_driven_review_and_selection_need_no_prospect(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
