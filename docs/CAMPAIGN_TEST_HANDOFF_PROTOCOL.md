@@ -56,6 +56,35 @@ them visibly instead of disguising them as settled facts. Ask for the real
 company file only after the plan is presented. A company is required for
 Steps 6–11, not for selecting or planning the campaign.
 
+## Before saying "test passed" or "ready for a pilot"
+
+Inspect the **current code and saved artifacts**, not memory of prior chat or
+the existence of a Git commit. Trace the whole route and record the status of
+each link:
+
+| Link | Evidence to check |
+| --- | --- |
+| Campaign selection | The user's exact selected hypothesis is saved under the correct client and version. |
+| Complete plan | Steps 0–11, alternative routes, costs, assumptions, stop rules, and approval boundaries are presented together. |
+| Plan choice | The user has selected a particular route; that choice is bound to the campaign rather than inferred from a document title. |
+| Campaign frame | Steps 0–5 match the selected campaign and have explicit approval. |
+| Company case | Steps 6–9 use a named, identity-checked company and subtract already-known facts. |
+| Operator plan | Step 10 covers only unresolved facts, with exact inputs, conditions, cost, and QA. |
+| Execution | External actions occurred only with specific approval; actual source results and spend are recorded. |
+| Decision | Step 11 separates observations from assessment and records the reasoned action. |
+
+For each link, say whether it is **implemented**, **exercised with real data**,
+**synthetic only**, **manual only**, or **missing**. A unit test proves a small
+piece of code; a synthetic workflow check proves a simulated route; a dry run
+checks instructions without spending credits; a live company pilot uses
+approved real evidence. Use the narrowest accurate label. Do not use an
+unqualified "tested" or "passed" when a required link was not exercised.
+
+If the full route has not been inspected, say so before giving a readiness
+verdict. If a critical transition is only written in this protocol and not
+enforced in code, disclose that gap explicitly. No number of passing unit
+tests closes an unimplemented workflow gate.
+
 ## After the user reviews the plan
 
 1. Save the approved campaign-specific Steps 0–5 as a versioned frame.

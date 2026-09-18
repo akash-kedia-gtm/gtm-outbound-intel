@@ -100,6 +100,9 @@ the contract-shaped option file for review.
 For every new selected campaign, first prepare the complete plan described in
 `docs/CAMPAIGN_TEST_HANDOFF_PROTOCOL.md`; a selected campaign alone is not a
 company test or permission to run Clay.
+Before reporting that any test passed, apply that protocol's test-claim
+checklist and name its actual scope. Passing synthetic checks does not establish
+that a real campaign ran end to end.
 
 The selected campaign has two useful human-controlled planning checkpoints:
 
