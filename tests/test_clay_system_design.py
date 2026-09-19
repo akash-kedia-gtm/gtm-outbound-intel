@@ -7,7 +7,7 @@ from company_intelligence.clay_system_design import build_clay_system
 from company_intelligence.plan_portfolio import create_execution_plan_portfolio, select_execution_plan
 from company_intelligence.schemas import CampaignBrief, CampaignSelection, CampaignVersion, ClaySystemDesign, ClientProfile
 from company_intelligence.storage import CompanyIntelligenceStore
-from test_plan_portfolio import brief, campaign_steps, causal_review, plan
+from test_plan_portfolio import brief, campaign_steps, causal_review, plan, route_space
 
 
 class ClaySystemDesignTests(unittest.TestCase):
@@ -34,6 +34,7 @@ class ClaySystemDesignTests(unittest.TestCase):
         portfolio_input = root / "portfolio_input.json"
         portfolio_input.write_text(json.dumps({"campaign_brief": business_brief,
                                                "campaign_steps": campaign_steps(campaign, business_brief), "causal_review": causal_review(),
+                                               "route_space_review": route_space("route-a", "route-b"),
                                                "execution_plans": [plan("route-a"), plan("route-b")]}))
         reviewed = create_execution_plan_portfolio(campaign_path, portfolio_input, root / "review")
         selected_path = select_execution_plan(reviewed["portfolio_json"], "route-a", root / "selected.json",

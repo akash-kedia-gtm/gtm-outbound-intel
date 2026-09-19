@@ -49,12 +49,14 @@ def create_execution_plan_portfolio(
     brief = payload.get("campaign_brief", {})
     campaign_steps = payload.get("campaign_steps")
     causal_review = payload.get("causal_review")
+    route_space_review = payload.get("route_space_review")
     plans = payload.get("execution_plans", [])
     _validate_brief(brief)
     _validate_campaign_steps(campaign_steps, campaign, brief)
     _validate_causal_review(causal_review, campaign_steps)
     if len(plans) < 2:
         raise ValueError("An execution-plan portfolio requires at least two complete plans")
+    _validate_route_space_review(route_space_review, plans, campaign_steps)
 
     capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
     ai_models = load_bundled_clay_use_ai_costs()
@@ -87,6 +89,7 @@ def create_execution_plan_portfolio(
         "campaign_brief": normalized_brief,
         "campaign_steps": campaign_steps,
         "causal_review": causal_review,
+        "route_space_review": route_space_review,
         "execution_plans": normalized_plans,
         "scope": "preliminary_campaign_level_options_only",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
@@ -151,6 +154,7 @@ def select_execution_plan(
     plans = portfolio.get("execution_plans", [])
     if len(plans) < 2:
         raise ValueError("Plan selection requires at least two reviewed alternatives")
+    _validate_route_space_review(portfolio.get("route_space_review"), plans, portfolio["campaign_steps"])
     capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
     ai_models = load_bundled_clay_use_ai_costs()
     requirement_ids = {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}
@@ -178,6 +182,7 @@ def select_execution_plan(
         "campaign_name": portfolio["campaign_name"],
         "campaign_brief": portfolio["campaign_brief"],
         "campaign_steps": portfolio["campaign_steps"],
+        "route_space_review": portfolio["route_space_review"],
         "selected_plan": selected,
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
         "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
@@ -301,6 +306,56 @@ def _validate_causal_review(review: Any, steps: Dict[str, Any]) -> None:
                 raise ValueError("Causal review {} needs a substantive {}".format(item["condition_id"], field))
         if item.get("verdict") != "necessary":
             raise ValueError("A supporting proxy cannot be recorded as a necessary condition")
+
+
+def _validate_route_space_review(review: Any, plans: List[Dict[str, Any]],
+                                 steps: Dict[str, Any]) -> None:
+    """Make the route search auditable; code cannot prove every route was imagined."""
+    if not isinstance(review, dict):
+        raise ValueError("Route-space review is required before plan selection")
+    for field in ("generation_basis", "closure_reason"):
+        if not isinstance(review.get(field), str) or len(review[field].split()) < 5:
+            raise ValueError("Route-space review needs a substantive {}".format(field))
+    dimensions = review.get("comparison_dimensions")
+    required_dimensions = {"evidence_coverage", "source_quality", "cost", "manual_effort", "failure_modes"}
+    if (not isinstance(dimensions, list) or any(not isinstance(x, str) for x in dimensions)
+            or set(dimensions) != required_dimensions or len(dimensions) != len(required_dimensions)):
+        raise ValueError("Route-space review must compare coverage, source quality, cost, manual effort, and failure modes")
+    if review.get("unassessed_candidates") != []:
+        raise ValueError("Resolve all known candidate routes before asking the owner to choose")
+    candidates = review.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) < 2:
+        raise ValueError("Route-space review needs the considered candidate routes")
+    plan_ids = {item["plan_id"] for item in plans}
+    requirement_ids = {item["id"] for item in steps["5"]["requirements"]}
+    seen = set()
+    included = set()
+    for item in candidates:
+        if not isinstance(item, dict) or not isinstance(item.get("route_id"), str) or not item["route_id"].strip():
+            raise ValueError("Every considered route needs a route_id")
+        route_id = item["route_id"]
+        if route_id in seen:
+            raise ValueError("Considered route IDs must be unique")
+        seen.add(route_id)
+        linked = item.get("requirement_ids")
+        if (not isinstance(linked, list) or not linked or any(not isinstance(x, str) for x in linked)
+                or not set(linked).issubset(requirement_ids)):
+            raise ValueError("Every considered route must cite exact Step 5 requirement IDs")
+        for field in ("distinctive_axis", "assessment_reason"):
+            if not isinstance(item.get(field), str) or len(item[field].split()) < 4:
+                raise ValueError("Considered route {} needs a substantive {}".format(route_id, field))
+        assessments = item.get("dimension_assessment")
+        if (not isinstance(assessments, dict) or not required_dimensions.issubset(assessments)
+                or any(not isinstance(assessments[key], str) or len(assessments[key].split()) < 3
+                       for key in required_dimensions)):
+            raise ValueError("Considered route {} must assess every comparison dimension".format(route_id))
+        disposition = item.get("disposition")
+        if disposition == "included":
+            included.add(route_id)
+        elif disposition not in {"infeasible", "redundant", "outside_scope"}:
+            raise ValueError("A feasible distinct route must be included as a full costed plan")
+    if included != plan_ids:
+        raise ValueError("Every included viable route needs one full costed plan, with no unreviewed plan")
 
 
 def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_models: Any,
@@ -445,7 +500,20 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         "Campaign: **{}**".format(portfolio["campaign_name"]), "",
         "Status: **Preliminary campaign-level options awaiting human selection**.",
         "These cost comparisons are not a named-company Step 10 bundle. Do not run enrichments yet.", "",
+        "## Route-space review", "",
+        "- Generation basis: {}".format(portfolio["route_space_review"]["generation_basis"]),
+        "- Comparison dimensions: {}".format(", ".join(portfolio["route_space_review"]["comparison_dimensions"])),
+        "- Closure rationale: {}".format(portfolio["route_space_review"]["closure_reason"]), "",
     ]
+    for candidate in portfolio["route_space_review"]["candidates"]:
+        lines.append("- **{}** (`{}`; Step 5: {}): {} — {}".format(
+            candidate["route_id"], candidate["disposition"], ", ".join(candidate["requirement_ids"]),
+            candidate["distinctive_axis"], candidate["assessment_reason"]
+        ))
+        for dimension in portfolio["route_space_review"]["comparison_dimensions"]:
+            lines.append("  - {}: {}".format(dimension.replace("_", " ").title(),
+                                            candidate["dimension_assessment"][dimension]))
+    lines.append("")
     for index, plan in enumerate(portfolio["execution_plans"], start=1):
         cost = plan["cost_model"]
         lines.extend([

@@ -79,7 +79,93 @@ def causal_review():
              "verdict": "necessary"}]
 
 
+def route_space(*route_ids):
+    assessment = {
+        "evidence_coverage": "Covers the named Step Five requirement",
+        "source_quality": "Public company source with reviewable provenance",
+        "cost": "Exact catalogue X and estimated action cost",
+        "manual_effort": "Human reviews any ambiguous company evidence",
+        "failure_modes": "Missing source text leaves fit unresolved",
+    }
+    return {
+        "generation_basis": "Compared distinct Clay evidence sources after defining the factual requirement",
+        "comparison_dimensions": ["evidence_coverage", "source_quality", "cost", "manual_effort", "failure_modes"],
+        "closure_reason": "No other distinct feasible route was identified after reviewing the catalogue",
+        "unassessed_candidates": [],
+        "candidates": [
+            {"route_id": route_id, "requirement_ids": ["r1"], "disposition": "included",
+             "distinctive_axis": "Different source and verification route for the requirement",
+             "assessment_reason": "Feasible option requiring a full cost and coverage comparison",
+             "dimension_assessment": assessment}
+            for route_id in route_ids
+        ],
+    }
+
+
 class PlanPortfolioTests(unittest.TestCase):
+    def test_plan_review_cannot_close_with_unassessed_routes(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            review = route_space("route-a", "route-b")
+            review["unassessed_candidates"] = ["Potential third route"]
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": review,
+                "execution_plans": [plan("route-a"), plan("route-b")],
+            }))
+            with self.assertRaisesRegex(ValueError, "Resolve all known candidate routes"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+
+    def test_known_viable_third_route_cannot_be_left_as_optional_idea(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(),
+                "route_space_review": route_space("route-a", "route-b", "route-c"),
+                "execution_plans": [plan("route-a"), plan("route-b")],
+            }))
+            with self.assertRaisesRegex(ValueError, "Every included viable route needs one full costed plan"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+
+    def test_excluded_route_needs_an_explicit_nonviable_disposition(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            review = route_space("route-a", "route-b")
+            review["candidates"].append({
+                "route_id": "route-c", "requirement_ids": ["r1"], "disposition": "redundant",
+                "distinctive_axis": "Same evidence source and workflow as route-a",
+                "assessment_reason": "Adds no decision-relevant coverage beyond the fully costed route-a",
+                "dimension_assessment": route_space("unused")["candidates"][0]["dimension_assessment"],
+            })
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": review,
+                "execution_plans": [plan("route-a"), plan("route-b")],
+            }))
+            outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            self.assertIn("route-c", outputs["portfolio"].read_text())
+            review["candidates"][2]["disposition"] = "other_valid_variant"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": review,
+                "execution_plans": [plan("route-a"), plan("route-b")],
+            }))
+            with self.assertRaisesRegex(ValueError, "feasible distinct route must be included"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "other")
+
     def test_regulated_evidence_campaign_can_be_fully_planned_without_job_signal_or_spend_cap(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -129,7 +215,8 @@ class PlanPortfolioTests(unittest.TestCase):
                                                    "deterministic_rule": "Flag explicit named workflow terms"})
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": business_brief, "campaign_steps": steps,
-                                              "causal_review": review, "execution_plans": routes}))
+                                              "causal_review": review, "route_space_review": route_space("website-keywords", "company-description"),
+                                              "execution_plans": routes}))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             self.assertIn("Causal review", outputs["brief"].read_text())
             self.assertNotIn("active jobs", outputs["portfolio"].read_text().lower())
@@ -149,7 +236,7 @@ class PlanPortfolioTests(unittest.TestCase):
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": business_brief,
                                               "campaign_steps": campaign_steps(campaign, business_brief),
-                                              "causal_review": causal_review(),
+                                              "causal_review": causal_review(), "route_space_review": route_space("route-a", "route-b"),
                                               "execution_plans": [plan("route-a"), plan("route-b")]}))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             portfolio = json.loads(outputs["portfolio_json"].read_text())
@@ -167,7 +254,7 @@ class PlanPortfolioTests(unittest.TestCase):
             steps["5"]["requirements"][0]["fact_needed"] = "source-backed proof of the relevant workflow"
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps,
-                                              "causal_review": causal_review(),
+                                              "causal_review": causal_review(), "route_space_review": route_space("route-a", "route-b"),
                                               "execution_plans": [plan("route-a"), plan("route-b")]}))
             with self.assertRaisesRegex(ValueError, "specific fact, not a placeholder"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -188,7 +275,7 @@ class PlanPortfolioTests(unittest.TestCase):
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": brief(),
                                               "campaign_steps": campaign_steps(campaign, brief()),
-                                              "causal_review": causal_review(),
+                                              "causal_review": causal_review(), "route_space_review": route_space("unlinked", "linked"),
                                               "execution_plans": [unlinked, plan("linked")]}))
             with self.assertRaisesRegex(ValueError, "exact Step 5 requirement IDs"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -202,14 +289,14 @@ class PlanPortfolioTests(unittest.TestCase):
             steps = campaign_steps(campaign, brief())
             del steps["5"]
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps, "causal_review": causal_review(),
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps, "causal_review": causal_review(), "route_space_review": route_space("a", "b"),
                                               "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "campaign Steps 0–5"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             budgetless = brief()
             del budgetless["volume_and_budget"]["maximum_clay_actions"]
             input_path.write_text(json.dumps({"campaign_brief": budgetless,
-                                              "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
+                                              "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(), "route_space_review": route_space("a", "b"),
                                               "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "Budget fields must be explicit"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -232,7 +319,7 @@ class PlanPortfolioTests(unittest.TestCase):
             input_path = root / "input.json"
             input_path.write_text(json.dumps({
                 "campaign_brief": brief(),
-                "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(),
+                "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(), "route_space_review": route_space("formula-first", "semantic-ai"),
                 "execution_plans": [plan("formula-first"), plan("semantic-ai", "ai", 1)],
             }))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -261,7 +348,7 @@ class PlanPortfolioTests(unittest.TestCase):
             bad = plan("bad", "ai", 1)
             del bad["decision_steps"][0]["why_formula_is_insufficient"]
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(), "route_space_review": route_space("bad", "good"),
                                               "execution_plans": [bad, plan("good")]}))
             with self.assertRaisesRegex(ValueError, "formula is insufficient"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -275,7 +362,7 @@ class PlanPortfolioTests(unittest.TestCase):
             incomplete = brief()
             incomplete["target_designations"] = []
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": incomplete, "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
+            input_path.write_text(json.dumps({"campaign_brief": incomplete, "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(), "route_space_review": route_space("a", "b"),
                                               "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "target_designations"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -291,7 +378,7 @@ class PlanPortfolioTests(unittest.TestCase):
                                                    "maximum_days_since_posted": None}
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": campaign_brief,
-                                              "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(),
+                                              "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(), "route_space_review": route_space("formula-first", "conditional-ai"),
                                               "execution_plans": [plan("formula-first"), plan("conditional-ai", "ai", 1)]}))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             self.assertIn("45+ days since posted (no upper limit)", outputs["brief"].read_text())
