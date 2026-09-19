@@ -2,6 +2,8 @@
 
 This private repository designs a client campaign's Company Intelligence workflow for **Clay**. Codex prepares the strategy, evidence logic, route comparison, and exact Clay operator brief. The campaign owner operates Clay and decides whether to spend Data Credits and Clay Actions.
 
+**Starting a new client task?** Give Codex this repository and the active client workspace. Codex should begin with the [operating contract](docs/OPERATING_CONTRACT.md), then inspect the current implementation and continue until a real owner decision is needed. The repository supplies the reusable method; the client workspace supplies that client's facts. A repository link by itself cannot identify an unstated client or cause Clay to run.
+
 The reasoning chain is:
 
 `Client / Seller → Selected Campaign → Y question → C criterion/pathway → Evidence Requirement → Clay X → E fact → Assessment → Assurance`
@@ -24,6 +26,7 @@ The current `system-build` path is **pre-execution only**. Automatic ingestion o
 - `data/catalogue/Clay_Use_AI_Model_Costs_2026-09-16.json`: dated Clay model and price reference; verify current pricing in Clay before spending.
 - `data/templates/clay_system_design.json`: structure for a complete pre-execution design. Replace all placeholders and test generated formulas.
 - `docs/CLAY_SYSTEM_BUILD_GUIDE.md`: exact workflow and boundary.
+- `docs/OPERATING_CONTRACT.md`: standing instructions for a fresh client task and the boundary between repository, client workspace, Codex, and Clay.
 - `tests/`: synthetic contract and design checks.
 
 Run the local checks:
