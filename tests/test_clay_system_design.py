@@ -7,11 +7,11 @@ from company_intelligence.clay_system_design import build_clay_system
 from company_intelligence.plan_portfolio import create_execution_plan_portfolio, select_execution_plan
 from company_intelligence.schemas import CampaignBrief, CampaignSelection, CampaignVersion, ClaySystemDesign, ClientProfile
 from company_intelligence.storage import CompanyIntelligenceStore
-from test_plan_portfolio import brief, campaign_steps, plan
+from test_plan_portfolio import brief, campaign_steps, causal_review, plan
 
 
 class ClaySystemDesignTests(unittest.TestCase):
-    def _setup(self, root):
+    def _setup(self, root, uncapped=False):
         database = root / "strategy.sqlite"
         store = CompanyIntelligenceStore(database)
         client = store.save(ClientProfile("Example seller", "https://seller.example", "Research tool"))
@@ -23,12 +23,17 @@ class ClaySystemDesignTests(unittest.TestCase):
         campaign_path.write_text(json.dumps(campaign.to_dict()))
         business_brief = brief()
         business_brief["freshness_rules"] = {"research_activity": "Current quarter"}
+        if uncapped:
+            business_brief["volume_and_budget"].update({
+                "maximum_credits_per_row": "no_limit", "maximum_data_credits": "no_limit",
+                "maximum_clay_actions": "no_limit",
+            })
         store.save(CampaignBrief(campaign.campaign_id, business_brief["product_offer"],
                                  business_brief["target_company_context"], business_brief["objective"],
                                  business_brief["company_decision"], business_brief["prediction_target"]))
         portfolio_input = root / "portfolio_input.json"
         portfolio_input.write_text(json.dumps({"campaign_brief": business_brief,
-                                               "campaign_steps": campaign_steps(campaign, business_brief),
+                                               "campaign_steps": campaign_steps(campaign, business_brief), "causal_review": causal_review(),
                                                "execution_plans": [plan("route-a"), plan("route-b")]}))
         reviewed = create_execution_plan_portfolio(campaign_path, portfolio_input, root / "review")
         selected_path = select_execution_plan(reviewed["portfolio_json"], "route-a", root / "selected.json",
@@ -69,6 +74,17 @@ class ClaySystemDesignTests(unittest.TestCase):
             with store._connection() as connection:
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM campaign_frameworks").fetchone()[0], 0)
+
+    def test_uncapped_owner_guidance_does_not_block_system_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store, campaign, campaign_path, selected_path, business_brief = self._setup(root, uncapped=True)
+            input_path = root / "design_input.json"
+            input_path.write_text(json.dumps(self._design(campaign, business_brief)))
+            outputs = build_clay_system(store.database_path, campaign_path, selected_path, input_path, root / "output")
+            report = outputs["operator_brief"].read_text()
+            self.assertIn("5.0 Data Credits", report)
+            self.assertIn("no_limit", report)
 
     def test_rejects_missing_assurance_branch_and_unselected_x(self):
         with tempfile.TemporaryDirectory() as directory:

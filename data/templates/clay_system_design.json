@@ -7,7 +7,7 @@
     "2": {"customer_outcome": "Customer outcome", "why_the_offer_creates_it": "Causal explanation"},
     "3": {"conditions": [{"id": "condition-1", "condition": "Necessary condition", "why_value_depends_on_it": "Causal reason"}]},
     "4": {"observables": [{"id": "observable-1", "condition_id": "condition-1", "measure": "Observable definition", "limitations": "What this alone cannot prove"}]},
-    "5": {"requirements": [{"id": "requirement-1", "observable_id": "observable-1", "fact_needed": "Precise fact", "scope": "Company", "freshness": "Relevant window", "supports": "What supports", "challenges": "What challenges", "rules_out": "What rules out"}]},
+    "5": {"requirements": [{"id": "requirement-1", "observable_id": "observable-1", "fact_needed": "Exact public fact to establish or disprove", "source_type": "Named public source class", "decision_impact": "How the result changes the company decision", "scope": "Company", "freshness": "Relevant window", "supports": "What supports", "challenges": "What challenges", "rules_out": "What rules out"}]},
     "6": {
       "source_setup": "Exact Clay Find Companies setup and table creation order",
       "source_limitations": "Coverage and source limitations",

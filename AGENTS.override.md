@@ -1,0 +1,7 @@
+# Repository operating rule
+
+Read `README.md`, `docs/OPERATING_CONTRACT.md`, `docs/COMPANY_INTELLIGENCE_V3_CONTRACT.md`, and `docs/CLAY_SYSTEM_BUILD_GUIDE.md` before designing or assessing a client campaign. Follow the current code and tests, not a remembered version of this workflow. Treat `sources/` as read-only reference material.
+
+For a selected campaign, retain the owner's exact campaign choice. Complete the causal Steps 0–5 and a full multi-route Clay plan before offering enrichment choices. A short step summary or promise to define evidence later is not a completed brief. Each condition must be tested against the customer outcome, each observable linked to a condition, and each factual evidence requirement linked to an observable and a decision. Distinguish useful proxies from necessary conditions. Do not choose a cheap Clay X before its evidence requirement exists. Run `plan-review` and report whether it passed before saying the campaign plan is complete.
+
+If the owner says there is no budget limit, record an explicit uncapped planning state; still estimate credits and actions for every route. A plan and its estimates do not authorize Clay execution. Keep client-specific files outside this reusable repository unless explicitly requested. Do not import another client's facts or let historical tests set a new client's strategy. Do not substitute outreach, People Intelligence, or another app for Company Intelligence.

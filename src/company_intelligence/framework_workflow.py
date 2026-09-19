@@ -220,8 +220,8 @@ def _validate_step(number: int, case: Dict[str, Any], campaign: Dict[str, Any],
             covered.add(gap["requirement_id"])
         if covered != unknown_ids:
             raise ValueError("Step 10 bundle leaves a material unknown without a capability or explicit gap")
-        cap = float(selected_plan["campaign_brief"]["volume_and_budget"]["maximum_credits_per_row"])
-        if total > cap:
+        cap = selected_plan["campaign_brief"]["volume_and_budget"]["maximum_credits_per_row"]
+        if cap != "no_limit" and total > cap:
             raise ValueError("Step 10 bundle exceeds the campaign credit cap")
         if "claimed_credits_per_row" in item and float(item["claimed_credits_per_row"]) != total:
             raise ValueError("Step 10 claimed cost differs from canonical catalogue cost")

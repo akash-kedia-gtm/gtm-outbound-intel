@@ -33,6 +33,11 @@ PLAN_REQUIRED = {
 }
 
 
+def exceeds_cap(value: float, cap: Any) -> bool:
+    """Explicit no_limit removes a hard ceiling, never the cost estimate."""
+    return cap != "no_limit" and value > cap
+
+
 def create_execution_plan_portfolio(
     selected_campaign_path: Union[Path, str],
     portfolio_input_path: Union[Path, str],
@@ -43,22 +48,25 @@ def create_execution_plan_portfolio(
     payload = json.loads(Path(portfolio_input_path).read_text())
     brief = payload.get("campaign_brief", {})
     campaign_steps = payload.get("campaign_steps")
+    causal_review = payload.get("causal_review")
     plans = payload.get("execution_plans", [])
     _validate_brief(brief)
     _validate_campaign_steps(campaign_steps, campaign, brief)
+    _validate_causal_review(causal_review, campaign_steps)
     if len(plans) < 2:
         raise ValueError("An execution-plan portfolio requires at least two complete plans")
 
     capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
     ai_models = load_bundled_clay_use_ai_costs()
-    normalized_plans = [_normalize_plan(item, capabilities, ai_models) for item in plans]
-    budget_cap = float(brief["volume_and_budget"]["maximum_credits_per_row"])
+    requirement_ids = {item["id"] for item in campaign_steps["5"]["requirements"]}
+    normalized_plans = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
+    budget = brief["volume_and_budget"]
     over_budget = [
         item["plan_id"] for item in normalized_plans
-        if (item["cost_model"]["worst_case_credits_per_row"] > budget_cap
-            or item["cost_model"]["worst_case_pilot_credits"] > brief["volume_and_budget"]["maximum_data_credits"]
-            or item["cost_model"]["worst_case_pilot_actions"] > brief["volume_and_budget"]["maximum_clay_actions"]
-            or item["cost_model"]["pilot_rows"] > brief["volume_and_budget"]["pilot_rows"])
+        if (exceeds_cap(item["cost_model"]["worst_case_credits_per_row"], budget["maximum_credits_per_row"])
+            or exceeds_cap(item["cost_model"]["worst_case_pilot_credits"], budget["maximum_data_credits"])
+            or exceeds_cap(item["cost_model"]["worst_case_pilot_actions"], budget["maximum_clay_actions"])
+            or item["cost_model"]["pilot_rows"] > budget["pilot_rows"])
     ]
     if over_budget:
         raise ValueError("Execution plans exceed the campaign credit cap: {}".format(", ".join(over_budget)))
@@ -78,6 +86,7 @@ def create_execution_plan_portfolio(
         "campaign_name": campaign.name,
         "campaign_brief": normalized_brief,
         "campaign_steps": campaign_steps,
+        "causal_review": causal_review,
         "execution_plans": normalized_plans,
         "scope": "preliminary_campaign_level_options_only",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
@@ -90,7 +99,7 @@ def create_execution_plan_portfolio(
     portfolio_json = output_directory / "execution_plan_portfolio.json"
     portfolio_md = output_directory / "execution_plan_portfolio.md"
     brief_json.write_text(json.dumps(normalized_brief, indent=2, sort_keys=True) + "\n")
-    brief_md.write_text(_render_brief(normalized_brief, campaign_steps))
+    brief_md.write_text(_render_brief(normalized_brief, campaign_steps, causal_review))
     portfolio_json.write_text(json.dumps(portfolio, indent=2, sort_keys=True) + "\n")
     portfolio_md.write_text(_render_portfolio(portfolio))
     return {
@@ -126,6 +135,7 @@ def select_execution_plan(
     brief = portfolio.get("campaign_brief", {})
     _validate_brief(brief)
     _validate_campaign_steps(portfolio.get("campaign_steps"), campaign, brief)
+    _validate_causal_review(portfolio.get("causal_review"), portfolio["campaign_steps"])
     stored_briefs = store.list_by(CampaignBrief, "campaign_id", campaign.campaign_id)
     if len(stored_briefs) != 1:
         raise ValueError("Plan selection requires one stored campaign brief")
@@ -143,16 +153,17 @@ def select_execution_plan(
         raise ValueError("Plan selection requires at least two reviewed alternatives")
     capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
     ai_models = load_bundled_clay_use_ai_costs()
-    normalized = [_normalize_plan(item, capabilities, ai_models) for item in plans]
+    requirement_ids = {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}
+    normalized = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
     if normalized != plans:
         raise ValueError("Plan portfolio costs or capabilities changed after review")
     if len({item["plan_id"] for item in plans}) != len(plans):
         raise ValueError("Execution plan IDs must be unique")
-    cap = float(brief["volume_and_budget"]["maximum_credits_per_row"])
-    if any((item["cost_model"]["worst_case_credits_per_row"] > cap
-            or item["cost_model"]["worst_case_pilot_credits"] > brief["volume_and_budget"]["maximum_data_credits"]
-            or item["cost_model"]["worst_case_pilot_actions"] > brief["volume_and_budget"]["maximum_clay_actions"]
-            or item["cost_model"]["pilot_rows"] > brief["volume_and_budget"]["pilot_rows"])
+    budget = brief["volume_and_budget"]
+    if any((exceeds_cap(item["cost_model"]["worst_case_credits_per_row"], budget["maximum_credits_per_row"])
+            or exceeds_cap(item["cost_model"]["worst_case_pilot_credits"], budget["maximum_data_credits"])
+            or exceeds_cap(item["cost_model"]["worst_case_pilot_actions"], budget["maximum_clay_actions"])
+            or item["cost_model"]["pilot_rows"] > budget["pilot_rows"])
            for item in plans):
         raise ValueError("Plan portfolio exceeds the campaign credit cap")
     if store.list_by(CampaignPlanSelection, "campaign_id", campaign.campaign_id):
@@ -238,13 +249,13 @@ def _validate_brief(brief: Dict[str, Any]) -> None:
     budget = brief["volume_and_budget"]
     required_budget = {"pilot_rows", "maximum_credits_per_row", "maximum_data_credits", "maximum_clay_actions"}
     if not required_budget.issubset(budget):
-        raise ValueError("Ask the campaign owner for pilot rows, maximum per-row credits, maximum Data Credits, and maximum Clay Actions")
+        raise ValueError("Budget fields must be explicit; use no_limit when the owner sets no ceiling")
     if not isinstance(budget["pilot_rows"], int) or isinstance(budget["pilot_rows"], bool) or budget["pilot_rows"] < 1:
         raise ValueError("Pilot rows must be a positive integer")
     for key in ("maximum_credits_per_row", "maximum_data_credits", "maximum_clay_actions"):
         value = budget[key]
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
-            raise ValueError("{} must be a non-negative number".format(key))
+        if value != "no_limit" and (not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0):
+            raise ValueError("{} must be a non-negative number or no_limit".format(key))
 
 
 def _validate_campaign_steps(steps: Any, campaign: CampaignVersion, brief: Dict[str, Any]) -> None:
@@ -260,9 +271,40 @@ def _validate_campaign_steps(steps: Any, campaign: CampaignVersion, brief: Dict[
     if audit["complete_through"] < 5:
         incomplete = next(item for item in audit["ledger"] if item["status"] != "complete")
         raise ValueError("Plan comparison is missing campaign Step {}: {}".format(incomplete["step"], incomplete["note"]))
+    requirements = steps["5"]["requirements"]
+    if (any(not isinstance(item, dict) for item in brief["evidence_requirements"])
+            or {item.get("id") for item in brief["evidence_requirements"]} != {item["id"] for item in requirements}):
+        raise ValueError("Holistic brief must include each exact Step 5 requirement ID")
+    for requirement in requirements:
+        for field in ("source_type", "decision_impact"):
+            if not isinstance(requirement.get(field), str) or not requirement[field].strip():
+                raise ValueError("Step 5 requirement {} needs {}".format(requirement["id"], field))
+        fact = requirement["fact_needed"].strip()
+        if len(fact.split()) < 5 or fact.casefold() in {
+            "source-backed proof of the relevant workflow",
+            "precise factual proof for each pathway",
+            "proof of relevant workflow",
+        }:
+            raise ValueError("Step 5 requirement {} must name a specific fact, not a placeholder".format(requirement["id"]))
 
 
-def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_models: Any) -> Dict[str, Any]:
+def _validate_causal_review(review: Any, steps: Dict[str, Any]) -> None:
+    """Require an explicit counterfactual audit, without pretending code judges truth."""
+    if not isinstance(review, list) or len(review) != len(steps["3"]["conditions"]):
+        raise ValueError("Causal review must examine every Step 3 condition")
+    ids = {item["id"] for item in steps["3"]["conditions"]}
+    if any(not isinstance(item, dict) for item in review) or {item.get("condition_id") for item in review} != ids:
+        raise ValueError("Causal review must match the exact Step 3 condition IDs")
+    for item in review:
+        for field in ("counterfactual", "outcome_dependency", "proxy_risk"):
+            if not isinstance(item.get(field), str) or len(item[field].split()) < 4:
+                raise ValueError("Causal review {} needs a substantive {}".format(item["condition_id"], field))
+        if item.get("verdict") != "necessary":
+            raise ValueError("A supporting proxy cannot be recorded as a necessary condition")
+
+
+def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_models: Any,
+                    requirement_ids: set[str]) -> Dict[str, Any]:
     missing = PLAN_REQUIRED - set(plan)
     if missing:
         raise ValueError("Execution plan is missing: {}".format(", ".join(sorted(missing))))
@@ -274,6 +316,11 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
     evidence_cost = 0.0
     normalized_evidence = []
     for step in plan["evidence_steps"]:
+        linked = step.get("requirement_ids")
+        if (not isinstance(linked, list) or not linked or any(not isinstance(x, str) for x in linked)
+                or not set(linked).issubset(requirement_ids)
+                or len(linked) != len(set(linked)) or not step.get("why_this_x_answers_requirement")):
+            raise ValueError("Every Clay X must name exact Step 5 requirement IDs and explain its evidence fit")
         capability = capabilities.get(step.get("x_id"))
         if capability is None:
             raise ValueError("Unknown canonical X_ID: {}".format(step.get("x_id")))
@@ -334,7 +381,8 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
     return normalized
 
 
-def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any]) -> str:
+def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any],
+                  causal_review: List[Dict[str, Any]]) -> str:
     lines = [
         "# Holistic Campaign Brief", "", "## Campaign", "",
         "- Name: {}".format(brief["campaign_name"]),
@@ -370,7 +418,19 @@ def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any]) -> str:
     ]:
         lines.extend(["", "## {}".format(title), ""])
         lines.extend("- {}".format(item) for item in brief[key])
-    lines.extend(["", "## Canonical campaign reasoning", ""])
+    lines.extend(["", "## Causal review of necessary conditions", ""])
+    for item in causal_review:
+        lines.extend(["### {} — {}".format(item["condition_id"], item["verdict"]), "",
+                      "- Counterfactual: {}".format(item["counterfactual"]),
+                      "- Outcome dependency: {}".format(item["outcome_dependency"]),
+                      "- Proxy risk: {}".format(item["proxy_risk"]), ""])
+    lines.extend(["", "## Planning budget", "",
+                  "- Per-row ceiling: {}".format(brief["volume_and_budget"]["maximum_credits_per_row"]),
+                  "- Data Credit ceiling: {}".format(brief["volume_and_budget"]["maximum_data_credits"]),
+                  "- Clay Action ceiling: {}".format(brief["volume_and_budget"]["maximum_clay_actions"]),
+                  "- Pilot rows (planning scenario): {}".format(brief["volume_and_budget"]["pilot_rows"]),
+                  "- An uncapped plan is not permission to spend.",
+                  "", "## Canonical campaign reasoning", ""])
     for number in range(6):
         lines.extend(["### Step {}".format(number), "", "```json",
                       json.dumps(campaign_steps[str(number)], indent=2, ensure_ascii=False), "```", ""])

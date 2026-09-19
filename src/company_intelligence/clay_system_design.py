@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Union
 
 from .campaign_framework import review_campaign_frame
-from .plan_portfolio import require_selected_plan, validate_selected_plan_export
+from .plan_portfolio import exceeds_cap, require_selected_plan, validate_selected_plan_export
 from .schemas import CampaignVersion, ClaySystemDesign
 from .storage import CompanyIntelligenceStore
 
@@ -82,10 +82,10 @@ def _validate_design(store: CompanyIntelligenceStore, campaign: CampaignVersion,
     brief = selected["campaign_brief"]
     plan = selected["selected_plan"]
     budget = brief["volume_and_budget"]
-    for name in ("pilot_rows", "maximum_data_credits", "maximum_clay_actions"):
+    for name in ("maximum_credits_per_row", "maximum_data_credits", "maximum_clay_actions"):
         value = budget.get(name)
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
-            raise ValueError("Ask the owner for a non-negative {} before building the Clay system".format(name))
+        if value != "no_limit" and (not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0):
+            raise ValueError("{} must be a non-negative number or no_limit".format(name))
     if int(budget["pilot_rows"]) != budget["pilot_rows"] or budget["pilot_rows"] < 1:
         raise ValueError("Pilot rows must be a positive integer")
     if plan.get("pilot_rows", 10) > budget["pilot_rows"]:
@@ -93,9 +93,9 @@ def _validate_design(store: CompanyIntelligenceStore, campaign: CampaignVersion,
     cost = plan["cost_model"]
     if "clay_actions_per_row" not in cost:
         raise ValueError("Selected plan needs an explicit Clay Actions estimate per row")
-    if cost["worst_case_pilot_credits"] > budget["maximum_data_credits"]:
+    if exceeds_cap(cost["worst_case_pilot_credits"], budget["maximum_data_credits"]):
         raise ValueError("Selected plan exceeds maximum Data Credits")
-    if cost["worst_case_pilot_actions"] > budget["maximum_clay_actions"]:
+    if exceeds_cap(cost["worst_case_pilot_actions"], budget["maximum_clay_actions"]):
         raise ValueError("Selected plan exceeds maximum Clay Actions")
 
     find = steps["6"].get("find_companies", {})
@@ -137,12 +137,15 @@ def _validate_design(store: CompanyIntelligenceStore, campaign: CampaignVersion,
     _fields(step10, ("table_name", "run_order", "return_instructions"), "Step 10")
     evidence_columns = _items(step10.get("evidence_columns"), "Step 10 evidence columns")
     selected_x = {item["x_id"] for item in plan["evidence_steps"]}
+    planned_x = {item["x_id"]: set(item["requirement_ids"]) for item in plan["evidence_steps"]}
     if len(evidence_columns) != len(selected_x) or {item.get("x_id") for item in evidence_columns} != selected_x:
         raise ValueError("Step 10 must configure every selected X exactly once")
     for item in evidence_columns:
         _fields(item, ("x_id", "column_name", "input_columns", "run_condition", "setup", "requirement_id", "output_field"), "Step 10 X column")
         if item["requirement_id"] not in requirements:
             raise ValueError("Step 10 X column cites an unknown evidence requirement")
+        if item["requirement_id"] not in planned_x[item["x_id"]]:
+            raise ValueError("Step 10 X column must answer a requirement named in the selected plan")
     decision_columns = _items(step10.get("decision_columns"), "Step 10 decision columns")
     if len(decision_columns) != len(plan["decision_steps"]):
         raise ValueError("Step 10 must configure every selected decision step")

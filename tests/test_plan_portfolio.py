@@ -17,7 +17,7 @@ def brief():
         "prediction_target": "Leadership-search need",
         "target_company_filters": [{"field": "Location", "operator": "is", "value": "India", "reason": "Market"}],
         "target_designations": ["Founder", "CEO"],
-        "evidence_requirements": [{"requirement": "Fresh senior openings"}],
+        "evidence_requirements": [{"id": "r1", "requirement": "Published current senior role listing with employer and posting date"}],
         "freshness_rules": {"minimum_days_since_posted": 0, "maximum_days_since_posted": 14},
         "qualification_rules": ["Two distinct senior functions"],
         "rejection_rules": ["No fresh senior role"],
@@ -41,7 +41,8 @@ def plan(plan_id, mode="formula", cost=0):
         step["model"] = "Helium"
     return {
         "plan_id": plan_id, "name": plan_id, "summary": "Complete option", "approach": "Native job search",
-        "evidence_steps": [{"x_id": "X-95D4EAD80A", "purpose": "Find active jobs", "run_when": "Every candidate"}],
+        "evidence_steps": [{"x_id": "X-95D4EAD80A", "purpose": "Find active jobs", "run_when": "Every candidate",
+                            "requirement_ids": ["r1"], "why_this_x_answers_requirement": "Returns current role listings and posting dates"}],
         "decision_steps": [step], "expected_coverage": "Structured current jobs",
         "strengths": ["Low cost"], "limitations": ["Source coverage"], "risks": ["Missing data"],
         "qa_steps": ["Test ten rows"], "stop_rules": ["Stop on source error"], "pilot_rows": 10,
@@ -64,13 +65,134 @@ def campaign_steps(campaign, campaign_brief):
                               "why_value_depends_on_it": "Routine roles do not warrant specialist search"}]},
         "4": {"observables": [{"id": "o1", "condition_id": "c1", "measure": "Active leadership vacancy",
                                "limitations": "A job title alone does not prove difficulty"}]},
-        "5": {"requirements": [{"id": "r1", "observable_id": "o1", "fact_needed": "Current role listing",
+        "5": {"requirements": [{"id": "r1", "observable_id": "o1", "fact_needed": "Published current senior role listing with employer and posting date",
+                                "source_type": "Employer careers page", "decision_impact": "A current consequential role supports further review",
                                 "scope": "Company", "freshness": "Current", "supports": "Active role",
                                 "challenges": "Ambiguous date", "rules_out": "Closed role"}]},
     }
 
 
+def causal_review():
+    return [{"condition_id": "c1", "counterfactual": "Without a consequential search the outcome has little value",
+             "outcome_dependency": "The offer solves a difficult leadership search, not routine hiring",
+             "proxy_risk": "An open role alone does not establish search difficulty",
+             "verdict": "necessary"}]
+
+
 class PlanPortfolioTests(unittest.TestCase):
+    def test_regulated_evidence_campaign_can_be_fully_planned_without_job_signal_or_spend_cap(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Regulated evidence governance", "Traceable literature decisions", "v1",
+                                       selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            business_brief = brief()
+            business_brief.update({
+                "product_offer": "Evidence synthesis workflow platform",
+                "target_company_context": "Biotech and pharmaceutical organizations",
+                "prediction_target": "Material governed literature-evidence work",
+                "evidence_requirements": [{"id": "r1", "requirement": "Company website explicitly names systematic literature review work for medical decisions"}],
+                "freshness_rules": {"company_evidence": "Current public source"},
+                "qualification_rules": ["Named literature-evidence workflow with decision use"],
+                "rejection_rules": ["Only a generic life-sciences label"],
+                "review_rules": ["Unclear whether the workflow is company-operated"],
+            })
+            business_brief["volume_and_budget"].update({
+                "maximum_credits_per_row": "no_limit", "maximum_data_credits": "no_limit",
+                "maximum_clay_actions": "no_limit",
+            })
+            steps = campaign_steps(campaign, business_brief)
+            steps["2"] = {"customer_outcome": "Produce traceable and defensible literature evidence for regulated decisions",
+                          "why_the_offer_creates_it": "The workflow preserves protocols, human review, and source trails"}
+            steps["3"] = {"conditions": [{"id": "c1", "condition": "Literature evidence informs a material scientific decision",
+                                          "why_value_depends_on_it": "Without such decisions the audit workflow has little value"}]}
+            steps["4"] = {"observables": [{"id": "o1", "condition_id": "c1",
+                                          "measure": "Public description of systematic literature review in medical work",
+                                          "limitations": "A service description does not establish current workload"}]}
+            steps["5"] = {"requirements": [{"id": "r1", "observable_id": "o1",
+                                           "fact_needed": "Company website explicitly names systematic literature review work for medical decisions",
+                                           "source_type": "Company-owned website", "decision_impact": "Supports further evidence-governance review",
+                                           "scope": "Company", "freshness": "Current public source",
+                                           "supports": "Named workflow", "challenges": "Stale or vague claim",
+                                           "rules_out": "No such workflow after source review"}]}
+            review = [{"condition_id": "c1", "counterfactual": "Without literature-based decisions the workflow has no clear buyer outcome",
+                       "outcome_dependency": "Governance value attaches to decisions requiring defensible published evidence",
+                       "proxy_risk": "A life-sciences label alone does not prove evidence work",
+                       "verdict": "necessary"}]
+            routes = [plan("website-keywords"), plan("company-description")]
+            for route, x_id in zip(routes, ("X-D637DE4841", "X-0A283ED7E5")):
+                route["evidence_steps"][0].update({"x_id": x_id, "purpose": "Find public evidence-work description",
+                                                   "why_this_x_answers_requirement": "Examines public company text for the named workflow"})
+                route["decision_steps"][0].update({"purpose": "Classify supplied evidence-work text",
+                                                   "run_condition": "Evidence-work text is present",
+                                                   "deterministic_rule": "Flag explicit named workflow terms"})
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({"campaign_brief": business_brief, "campaign_steps": steps,
+                                              "causal_review": review, "execution_plans": routes}))
+            outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            self.assertIn("Causal review", outputs["brief"].read_text())
+            self.assertNotIn("active jobs", outputs["portfolio"].read_text().lower())
+            self.assertEqual(len(json.loads(outputs["portfolio_json"].read_text())["execution_plans"]), 2)
+
+    def test_no_limit_allows_comparison_but_keeps_cost_estimates(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Regulated evidence workflow", "Evidence governance", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            business_brief = brief()
+            business_brief["volume_and_budget"].update({
+                "maximum_credits_per_row": "no_limit", "maximum_data_credits": "no_limit",
+                "maximum_clay_actions": "no_limit",
+            })
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({"campaign_brief": business_brief,
+                                              "campaign_steps": campaign_steps(campaign, business_brief),
+                                              "causal_review": causal_review(),
+                                              "execution_plans": [plan("route-a"), plan("route-b")]}))
+            outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            portfolio = json.loads(outputs["portfolio_json"].read_text())
+            self.assertEqual(portfolio["campaign_brief"]["volume_and_budget"]["maximum_data_credits"], "no_limit")
+            self.assertEqual(portfolio["execution_plans"][0]["cost_model"]["worst_case_pilot_credits"], 5)
+            self.assertEqual(portfolio["execution_plans"][0]["cost_model"]["worst_case_pilot_actions"], 20)
+
+    def test_placeholder_evidence_and_unaudited_conditions_cannot_be_reviewed(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Regulated evidence workflow", "Evidence governance", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            steps = campaign_steps(campaign, brief())
+            steps["5"]["requirements"][0]["fact_needed"] = "source-backed proof of the relevant workflow"
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps,
+                                              "causal_review": causal_review(),
+                                              "execution_plans": [plan("route-a"), plan("route-b")]}))
+            with self.assertRaisesRegex(ValueError, "specific fact, not a placeholder"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            steps = campaign_steps(campaign, brief())
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps,
+                                              "execution_plans": [plan("route-a"), plan("route-b")]}))
+            with self.assertRaisesRegex(ValueError, "Causal review must examine"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+
+    def test_clay_x_cannot_be_planned_without_a_step_five_link(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Regulated evidence workflow", "Evidence governance", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            unlinked = plan("unlinked")
+            unlinked["evidence_steps"][0]["requirement_ids"] = ["unrelated-requirement"]
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({"campaign_brief": brief(),
+                                              "campaign_steps": campaign_steps(campaign, brief()),
+                                              "causal_review": causal_review(),
+                                              "execution_plans": [unlinked, plan("linked")]}))
+            with self.assertRaisesRegex(ValueError, "exact Step 5 requirement IDs"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+
     def test_plan_comparison_requires_complete_causal_steps_and_action_ceiling(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -80,16 +202,16 @@ class PlanPortfolioTests(unittest.TestCase):
             steps = campaign_steps(campaign, brief())
             del steps["5"]
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps,
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": steps, "causal_review": causal_review(),
                                               "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "campaign Steps 0–5"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             budgetless = brief()
             del budgetless["volume_and_budget"]["maximum_clay_actions"]
             input_path.write_text(json.dumps({"campaign_brief": budgetless,
-                                              "campaign_steps": campaign_steps(campaign, brief()),
+                                              "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
                                               "execution_plans": [plan("a"), plan("b")]}))
-            with self.assertRaisesRegex(ValueError, "maximum Clay Actions"):
+            with self.assertRaisesRegex(ValueError, "Budget fields must be explicit"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
 
     def test_complete_portfolio_requires_human_selection(self):
@@ -110,7 +232,7 @@ class PlanPortfolioTests(unittest.TestCase):
             input_path = root / "input.json"
             input_path.write_text(json.dumps({
                 "campaign_brief": brief(),
-                "campaign_steps": campaign_steps(campaign, campaign_brief),
+                "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(),
                 "execution_plans": [plan("formula-first"), plan("semantic-ai", "ai", 1)],
             }))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -139,7 +261,7 @@ class PlanPortfolioTests(unittest.TestCase):
             bad = plan("bad", "ai", 1)
             del bad["decision_steps"][0]["why_formula_is_insufficient"]
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+            input_path.write_text(json.dumps({"campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
                                               "execution_plans": [bad, plan("good")]}))
             with self.assertRaisesRegex(ValueError, "formula is insufficient"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -153,7 +275,7 @@ class PlanPortfolioTests(unittest.TestCase):
             incomplete = brief()
             incomplete["target_designations"] = []
             input_path = root / "input.json"
-            input_path.write_text(json.dumps({"campaign_brief": incomplete, "campaign_steps": campaign_steps(campaign, brief()),
+            input_path.write_text(json.dumps({"campaign_brief": incomplete, "campaign_steps": campaign_steps(campaign, brief()), "causal_review": causal_review(),
                                               "execution_plans": [plan("a"), plan("b")]}))
             with self.assertRaisesRegex(ValueError, "target_designations"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "review")
@@ -169,7 +291,7 @@ class PlanPortfolioTests(unittest.TestCase):
                                                    "maximum_days_since_posted": None}
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": campaign_brief,
-                                              "campaign_steps": campaign_steps(campaign, campaign_brief),
+                                              "campaign_steps": campaign_steps(campaign, campaign_brief), "causal_review": causal_review(),
                                               "execution_plans": [plan("formula-first"), plan("conditional-ai", "ai", 1)]}))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             self.assertIn("45+ days since posted (no upper limit)", outputs["brief"].read_text())
