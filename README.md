@@ -6,7 +6,7 @@ The reasoning chain is:
 
 `Client / Seller → Selected Campaign → Y question → C criterion/pathway → Evidence Requirement → Clay X → E fact → Assessment → Assurance`
 
-The canonical 12-step framework governs the design. Steps 0–5 establish the business logic; Steps 6–10 specify conditional Clay operations; Step 11 defines the assurance review used after factual evidence arrives. The [Clay system build guide](docs/CLAY_SYSTEM_BUILD_GUIDE.md) is the current workflow. The older named-company engine remains available as a historical execution prototype, but it is not the entry point for building a new campaign system.
+The canonical 12-step framework governs the design. Steps 0–5 establish the business logic; Steps 6–10 specify conditional Clay operations; Step 11 defines the assurance review used after factual evidence arrives. The [v3 reasoning contract](docs/COMPANY_INTELLIGENCE_V3_CONTRACT.md) captures the durable business rules, and the [Clay system build guide](docs/CLAY_SYSTEM_BUILD_GUIDE.md) is the current workflow. The older named-company engine remains available as a historical execution prototype, but it is not the entry point for building a new campaign system.
 
 ## Current campaign workflow
 

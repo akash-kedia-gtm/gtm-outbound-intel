@@ -1,6 +1,6 @@
 # Clay system build: canonical pre-execution workflow
 
-This repository designs a **Clay-only Company Intelligence system**. Codex uses the LLM, optional company/offer research, Python, SQLite, JSON contracts, and the canonical Excel X catalogue to prepare an operator brief. The campaign owner operates Clay and decides whether to spend Data Credits and Clay Actions. A design is not a Clay run or a company result.
+This repository designs a **Clay-only Company Intelligence system**. Codex uses the LLM, optional company/offer research, Python, SQLite, JSON contracts, and the canonical Excel X catalogue to prepare an operator brief. The campaign owner operates Clay and decides whether to spend Data Credits and Clay Actions. A design is not a Clay run or a company result. Read the [v3 reasoning contract](COMPANY_INTELLIGENCE_V3_CONTRACT.md) for the causal and assurance rules.
 
 The canonical 0–11 reasoning order from *First Principles GTM Framework — Company Intelligence v3.0* governs the design. Before Clay has returned rows, Steps 6–10 are **conditional Clay instructions** for how to collect baseline facts, subtract known facts, validate rows, frame unresolved Y/C pathways, and obtain evidence through X. Step 11 is an assurance policy until factual E results exist. Do not invent facts to mark those steps as executed.
 
