@@ -1,5 +1,9 @@
 # Campaign-to-test handoff protocol
 
+> Historical row-level protocol. For new Clay-only system builds, follow
+> [CLAY_SYSTEM_BUILD_GUIDE.md](CLAY_SYSTEM_BUILD_GUIDE.md). Its campaign design
+> path does not require a named company or separate approval of Steps 0–5.
+
 This is the repeatable operator sequence for Company Intelligence v1. It
 applies to every client campaign, including a campaign the user selects
 directly. A Git commit only saves a file version; it does not invent a plan,

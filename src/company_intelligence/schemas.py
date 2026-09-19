@@ -158,7 +158,7 @@ class CampaignSelection(Record):
 
 @dataclass
 class CampaignBrief(Record):
-    """The human-approved, end-to-end business frame for one campaign version.
+    """The complete business frame for one campaign version.
 
     It intentionally records downstream targeting intent even when People
     Intelligence is outside the current execution scope.  This prevents the
@@ -217,6 +217,19 @@ class CampaignPlanSelection(Record):
     selected_by: str
     plan_selection_id: str = field(default_factory=new_id)
     selected_at: str = field(default_factory=now_utc)
+
+
+@dataclass
+class ClaySystemDesign(Record):
+    """Versioned, pre-execution Clay instructions for one selected campaign."""
+
+    campaign_id: str
+    campaign_version: str
+    plan_selection_id: str
+    content_sha256: str
+    design: Dict[str, Any]
+    design_id: str = field(default_factory=new_id)
+    created_at: str = field(default_factory=now_utc)
 
 
 @dataclass

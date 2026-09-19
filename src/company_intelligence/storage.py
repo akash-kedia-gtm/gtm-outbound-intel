@@ -25,6 +25,7 @@ class CompanyIntelligenceStore:
         schemas.CampaignBrief: "campaign_briefs",
         schemas.CampaignFramework: "campaign_frameworks",
         schemas.CampaignPlanSelection: "campaign_plan_selections",
+        schemas.ClaySystemDesign: "clay_system_designs",
         schemas.Run: "runs",
         schemas.YQuestion: "y_questions",
         schemas.Criterion: "criteria",
@@ -61,6 +62,7 @@ class CompanyIntelligenceStore:
             "CREATE TABLE IF NOT EXISTS campaign_briefs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS campaign_frameworks (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS campaign_plan_selections (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
+            "CREATE TABLE IF NOT EXISTS clay_system_designs (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL UNIQUE, plan_selection_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id), FOREIGN KEY(plan_selection_id) REFERENCES campaign_plan_selections(id))",
             "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, campaign_id TEXT NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(company_id) REFERENCES companies(id), FOREIGN KEY(campaign_id) REFERENCES campaign_versions(id))",
             "CREATE TABLE IF NOT EXISTS y_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(run_id) REFERENCES runs(id))",
             "CREATE TABLE IF NOT EXISTS criteria (id TEXT PRIMARY KEY, y_id TEXT NOT NULL, payload TEXT NOT NULL, FOREIGN KEY(y_id) REFERENCES y_questions(id))",
@@ -134,6 +136,7 @@ class CompanyIntelligenceStore:
             schemas.CampaignBrief: {"campaign_id"},
             schemas.CampaignFramework: {"campaign_id"},
             schemas.CampaignPlanSelection: {"campaign_id"},
+            schemas.ClaySystemDesign: {"campaign_id"},
             schemas.Criterion: {"y_id"},
             schemas.EvidenceRequirement: {"c_id"},
         }
@@ -175,7 +178,7 @@ class CompanyIntelligenceStore:
 
     def update(self, record: T) -> T:
         """Replace current state for a record while preserving its existing identity."""
-        if isinstance(record, (schemas.CampaignFramework, schemas.CampaignPlanSelection)):
+        if isinstance(record, (schemas.CampaignFramework, schemas.CampaignPlanSelection, schemas.ClaySystemDesign)):
             raise ValueError("Approved campaign frameworks and selected plans are immutable; use a new campaign version")
         self._replace(record)
         return record
@@ -228,6 +231,7 @@ class CompanyIntelligenceStore:
             schemas.CampaignBrief: "brief_id",
             schemas.CampaignFramework: "framework_id",
             schemas.CampaignPlanSelection: "plan_selection_id",
+            schemas.ClaySystemDesign: "design_id",
             schemas.Run: "run_id",
             schemas.YQuestion: "y_id",
             schemas.Criterion: "c_id",
@@ -253,6 +257,7 @@ class CompanyIntelligenceStore:
         if isinstance(record, schemas.CampaignBrief): return {"campaign_id": payload["campaign_id"]}
         if isinstance(record, schemas.CampaignFramework): return {"campaign_id": payload["campaign_id"]}
         if isinstance(record, schemas.CampaignPlanSelection): return {"campaign_id": payload["campaign_id"]}
+        if isinstance(record, schemas.ClaySystemDesign): return {"campaign_id": payload["campaign_id"], "plan_selection_id": payload["plan_selection_id"]}
         if isinstance(record, schemas.Run): return {"company_id": payload["company_id"], "campaign_id": payload["campaign_id"], "status": payload["status"]}
         if isinstance(record, schemas.YQuestion): return {"run_id": payload["run_id"]}
         if isinstance(record, schemas.Criterion): return {"y_id": payload["y_id"]}

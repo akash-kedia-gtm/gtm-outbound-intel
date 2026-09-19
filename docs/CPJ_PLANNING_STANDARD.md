@@ -2,6 +2,13 @@
 
 This is the reusable Company–People–Job planning memory for future client campaigns. It is a planning standard, not permission to run a paid enrichment.
 
+The current build path is [CLAY_SYSTEM_BUILD_GUIDE.md](CLAY_SYSTEM_BUILD_GUIDE.md).
+The sequence below describes what the eventual Clay row evaluation must do.
+Before results exist, the Clay Execution Brief states conditional rules for
+Steps 6–10 and the Step 11 assurance loop; it does not claim those steps ran.
+The campaign's Steps 0–5 are produced autonomously after the owner selects a
+campaign, with no separate approval gate.
+
 ## Required order
 
 The canonical Company Intelligence sequence is **Step 0 through Step 11** of
@@ -17,21 +24,26 @@ substitutes for Steps 2–9.
 4. Define observable measures and their limitations for each condition.
 5. Define factual evidence needed, including scope, freshness, and what would
    support, challenge, or rule out each interpretation.
-6. For each **named company**, record low-cost known facts with provenance.
-7. Classify each evidence need as answered, contradicted, irrelevant, or unknown.
-8. Verify the named operating company and domain; unresolved identity blocks
-   paid evidence planning.
-9. Frame remaining material questions, criteria, and alternate pathways.
-10. Only now select exact catalogue X capabilities for unresolved needs and
-    calculate their cost. A preliminary campaign-level plan choice is an option,
-    not permission to enrich every row.
-11. Record factual results separately from assessments and choose continue,
-    stop with reasonable assurance, stop unresolved, or stop negative.
+6. Design Clay Find Companies filters and baseline fields; when run, record
+   low-cost facts with provenance for each row.
+7. Design formulas that classify each evidence need as answered,
+   contradicted, irrelevant, or unknown when row facts arrive.
+8. Design Clay identity and quality checks; an uncertain entity must be held
+   before paid X actions.
+9. Frame material Y questions, C criteria, and alternative pathways for all
+   possible remaining unknowns. Their active subset depends on the row facts.
+10. Choose exact Clay X capabilities and conditional run rules for unknown
+    needs, with Data Credit and Clay Action ceilings. A plan choice does not
+    authorize running the actions.
+11. After Clay returns E, keep facts separate from assessments. Test reasonable
+    assurance over every affected Y/C/pathway. Continue with another X,
+    revised C/pathway, or new Y when justified; otherwise stop with reasonable
+    assurance, unresolved, or negative assurance.
 
-Clay Find Companies may source candidate rows before a named-company case. It
-does not itself satisfy Steps 6–9. Compare multiple preliminary execution
-approaches before selecting one, then adapt it to each company's remaining
-evidence needs at Step 10. No live Clay test is implied by a planning artifact.
+Clay Find Companies is the Step 6 source in the system design. It does not
+prove deeper conditions by itself. Compare multiple campaign routes before
+selecting one, then use the selected route to create the operator brief. No
+live Clay test is implied by a planning artifact.
 
 ## Formula, AI, and research routing
 

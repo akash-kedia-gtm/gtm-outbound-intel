@@ -1,5 +1,9 @@
 # Company Intelligence workflow guide
 
+> Historical named-company execution guide. The current pre-execution Clay
+> system build uses [CLAY_SYSTEM_BUILD_GUIDE.md](CLAY_SYSTEM_BUILD_GUIDE.md).
+> Do not send a new campaign through `company-start` to obtain its Clay brief.
+
 This is the file-based, beginner-auditable route for the canonical *First
 Principles GTM Framework — Company Intelligence v3.0*. It starts after one
 campaign has been selected. The **client** owns the offer; each case concerns

@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Union
 
 from .catalogue.loader import load_bundled_canonical_catalogue
 from .catalogue.ai_models import load_bundled_clay_use_ai_costs
+from .framework_workflow import review_case
 from .schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion
 from .storage import CompanyIntelligenceStore
 
@@ -28,7 +29,7 @@ BRIEF_REQUIRED = {
 PLAN_REQUIRED = {
     "plan_id", "name", "summary", "approach", "evidence_steps",
     "decision_steps", "expected_coverage", "strengths", "limitations", "risks",
-    "qa_steps", "stop_rules",
+    "qa_steps", "stop_rules", "clay_actions_per_row", "action_estimate_basis",
 }
 
 
@@ -41,8 +42,10 @@ def create_execution_plan_portfolio(
     campaign = CampaignVersion.from_dict(json.loads(Path(selected_campaign_path).read_text()))
     payload = json.loads(Path(portfolio_input_path).read_text())
     brief = payload.get("campaign_brief", {})
+    campaign_steps = payload.get("campaign_steps")
     plans = payload.get("execution_plans", [])
     _validate_brief(brief)
+    _validate_campaign_steps(campaign_steps, campaign, brief)
     if len(plans) < 2:
         raise ValueError("An execution-plan portfolio requires at least two complete plans")
 
@@ -52,7 +55,10 @@ def create_execution_plan_portfolio(
     budget_cap = float(brief["volume_and_budget"]["maximum_credits_per_row"])
     over_budget = [
         item["plan_id"] for item in normalized_plans
-        if item["cost_model"]["worst_case_credits_per_row"] > budget_cap
+        if (item["cost_model"]["worst_case_credits_per_row"] > budget_cap
+            or item["cost_model"]["worst_case_pilot_credits"] > brief["volume_and_budget"]["maximum_data_credits"]
+            or item["cost_model"]["worst_case_pilot_actions"] > brief["volume_and_budget"]["maximum_clay_actions"]
+            or item["cost_model"]["pilot_rows"] > brief["volume_and_budget"]["pilot_rows"])
     ]
     if over_budget:
         raise ValueError("Execution plans exceed the campaign credit cap: {}".format(", ".join(over_budget)))
@@ -71,6 +77,7 @@ def create_execution_plan_portfolio(
         "campaign_id": campaign.campaign_id,
         "campaign_name": campaign.name,
         "campaign_brief": normalized_brief,
+        "campaign_steps": campaign_steps,
         "execution_plans": normalized_plans,
         "scope": "preliminary_campaign_level_options_only",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
@@ -83,7 +90,7 @@ def create_execution_plan_portfolio(
     portfolio_json = output_directory / "execution_plan_portfolio.json"
     portfolio_md = output_directory / "execution_plan_portfolio.md"
     brief_json.write_text(json.dumps(normalized_brief, indent=2, sort_keys=True) + "\n")
-    brief_md.write_text(_render_brief(normalized_brief))
+    brief_md.write_text(_render_brief(normalized_brief, campaign_steps))
     portfolio_json.write_text(json.dumps(portfolio, indent=2, sort_keys=True) + "\n")
     portfolio_md.write_text(_render_portfolio(portfolio))
     return {
@@ -118,6 +125,7 @@ def select_execution_plan(
         raise ValueError("Plan portfolio belongs to a different campaign")
     brief = portfolio.get("campaign_brief", {})
     _validate_brief(brief)
+    _validate_campaign_steps(portfolio.get("campaign_steps"), campaign, brief)
     stored_briefs = store.list_by(CampaignBrief, "campaign_id", campaign.campaign_id)
     if len(stored_briefs) != 1:
         raise ValueError("Plan selection requires one stored campaign brief")
@@ -141,7 +149,11 @@ def select_execution_plan(
     if len({item["plan_id"] for item in plans}) != len(plans):
         raise ValueError("Execution plan IDs must be unique")
     cap = float(brief["volume_and_budget"]["maximum_credits_per_row"])
-    if any(item["cost_model"]["worst_case_credits_per_row"] > cap for item in plans):
+    if any((item["cost_model"]["worst_case_credits_per_row"] > cap
+            or item["cost_model"]["worst_case_pilot_credits"] > brief["volume_and_budget"]["maximum_data_credits"]
+            or item["cost_model"]["worst_case_pilot_actions"] > brief["volume_and_budget"]["maximum_clay_actions"]
+            or item["cost_model"]["pilot_rows"] > brief["volume_and_budget"]["pilot_rows"])
+           for item in plans):
         raise ValueError("Plan portfolio exceeds the campaign credit cap")
     if store.list_by(CampaignPlanSelection, "campaign_id", campaign.campaign_id):
         raise ValueError("This campaign version already has a selected plan; use a new campaign version")
@@ -154,6 +166,7 @@ def select_execution_plan(
         "campaign_id": portfolio["campaign_id"],
         "campaign_name": portfolio["campaign_name"],
         "campaign_brief": portfolio["campaign_brief"],
+        "campaign_steps": portfolio["campaign_steps"],
         "selected_plan": selected,
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
         "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
@@ -211,19 +224,42 @@ def _validate_brief(brief: Dict[str, Any]) -> None:
         if not brief.get(name):
             raise ValueError("Holistic campaign brief requires a non-empty {}".format(name))
     freshness = brief["freshness_rules"]
-    if "minimum_days_since_posted" not in freshness:
-        raise ValueError("Freshness rules require minimum days since posted")
-    minimum = freshness["minimum_days_since_posted"]
-    maximum = freshness.get("maximum_days_since_posted")
-    if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 0:
-        raise ValueError("Minimum days since posted cannot be negative")
-    if maximum is not None and (not isinstance(maximum, int) or isinstance(maximum, bool)):
-        raise ValueError("Maximum days since posted must be an integer or omitted")
-    if maximum is not None and maximum < minimum:
-        raise ValueError("Maximum days since posted cannot be below the minimum")
+    if not isinstance(freshness, dict) or not freshness:
+        raise ValueError("Freshness rules must describe the campaign's relevant evidence window")
+    if "minimum_days_since_posted" in freshness:
+        minimum = freshness["minimum_days_since_posted"]
+        maximum = freshness.get("maximum_days_since_posted")
+        if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 0:
+            raise ValueError("Minimum days since posted cannot be negative")
+        if maximum is not None and (not isinstance(maximum, int) or isinstance(maximum, bool)):
+            raise ValueError("Maximum days since posted must be an integer or omitted")
+        if maximum is not None and maximum < minimum:
+            raise ValueError("Maximum days since posted cannot be below the minimum")
     budget = brief["volume_and_budget"]
-    if not {"pilot_rows", "maximum_credits_per_row"}.issubset(budget):
-        raise ValueError("Volume and budget require pilot_rows and maximum_credits_per_row")
+    required_budget = {"pilot_rows", "maximum_credits_per_row", "maximum_data_credits", "maximum_clay_actions"}
+    if not required_budget.issubset(budget):
+        raise ValueError("Ask the campaign owner for pilot rows, maximum per-row credits, maximum Data Credits, and maximum Clay Actions")
+    if not isinstance(budget["pilot_rows"], int) or isinstance(budget["pilot_rows"], bool) or budget["pilot_rows"] < 1:
+        raise ValueError("Pilot rows must be a positive integer")
+    for key in ("maximum_credits_per_row", "maximum_data_credits", "maximum_clay_actions"):
+        value = budget[key]
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+            raise ValueError("{} must be a non-negative number".format(key))
+
+
+def _validate_campaign_steps(steps: Any, campaign: CampaignVersion, brief: Dict[str, Any]) -> None:
+    if not isinstance(steps, dict) or set(steps) != {str(i) for i in range(6)}:
+        raise ValueError("Plan comparison requires complete campaign Steps 0–5")
+    step1 = steps["1"]
+    for step_field, brief_field in (("offer", "product_offer"), ("target_context", "target_company_context"),
+                                    ("objective", "objective"), ("company_decision", "company_decision"),
+                                    ("prediction", "prediction_target")):
+        if step1.get(step_field) != brief[brief_field]:
+            raise ValueError("Campaign Step 1 differs from holistic brief: {}".format(step_field))
+    audit = review_case({"case_id": "campaign-plan-design", "steps": steps}, campaign.to_dict())
+    if audit["complete_through"] < 5:
+        incomplete = next(item for item in audit["ledger"] if item["status"] != "complete")
+        raise ValueError("Plan comparison is missing campaign Step {}: {}".format(incomplete["step"], incomplete["note"]))
 
 
 def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_models: Any) -> Dict[str, Any]:
@@ -232,6 +268,8 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
         raise ValueError("Execution plan is missing: {}".format(", ".join(sorted(missing))))
     if not plan["evidence_steps"] or not plan["decision_steps"]:
         raise ValueError("Every execution plan requires evidence and decision steps")
+    if not isinstance(plan["action_estimate_basis"], str) or not plan["action_estimate_basis"].strip():
+        raise ValueError("Clay Action estimate needs an explicit basis")
 
     evidence_cost = 0.0
     normalized_evidence = []
@@ -254,8 +292,8 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
     decision_cost = 0.0
     for step in plan["decision_steps"]:
         mode = step.get("mode")
-        if mode not in {"formula", "ai", "web_research"}:
-            raise ValueError("Decision step mode must be formula, ai, or web_research")
+        if mode not in {"formula", "ai"}:
+            raise ValueError("Clay decision steps must use a formula or Clay AI column")
         if not step.get("purpose") or not step.get("run_condition"):
             raise ValueError("Every decision step needs a purpose and run condition")
         cost = float(step.get("credits_per_processed_row", 0))
@@ -288,10 +326,15 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
         "scenario_credits": {str(rows): worst_case * rows for rows in (10, 100, 1000)},
         "formula_steps_are_credit_free": True,
     }
+    actions = plan.get("clay_actions_per_row")
+    if not isinstance(actions, int) or isinstance(actions, bool) or actions < 1:
+        raise ValueError("Each Clay plan needs a positive Clay Actions estimate per row")
+    normalized["cost_model"]["clay_actions_per_row"] = actions
+    normalized["cost_model"]["worst_case_pilot_actions"] = actions * pilot_rows
     return normalized
 
 
-def _render_brief(brief: Dict[str, Any]) -> str:
+def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any]) -> str:
     lines = [
         "# Holistic Campaign Brief", "", "## Campaign", "",
         "- Name: {}".format(brief["campaign_name"]),
@@ -309,11 +352,16 @@ def _render_brief(brief: Dict[str, Any]) -> str:
     lines.extend(["", "## Eventual target designations", ""])
     lines.extend("- {}".format(item) for item in brief["target_designations"])
     freshness = brief["freshness_rules"]
-    maximum = freshness.get("maximum_days_since_posted")
-    window = ("{}+ days since posted (no upper limit)".format(freshness["minimum_days_since_posted"])
-              if maximum is None else "{}–{} days since posted".format(
-                  freshness["minimum_days_since_posted"], maximum))
-    lines.extend(["", "## Evidence and freshness", "", "- Job-posting window: " + window])
+    lines.extend(["", "## Evidence and freshness", ""])
+    if "minimum_days_since_posted" in freshness:
+        maximum = freshness.get("maximum_days_since_posted")
+        window = ("{}+ days since posted (no upper limit)".format(freshness["minimum_days_since_posted"])
+                  if maximum is None else "{}–{} days since posted".format(
+                      freshness["minimum_days_since_posted"], maximum))
+        lines.append("- Job-posting window: " + window)
+    for key, value in freshness.items():
+        if key not in {"minimum_days_since_posted", "maximum_days_since_posted"}:
+            lines.append("- {}: {}".format(key.replace("_", " ").title(), value))
     lines.extend("- {}".format(item.get("requirement", item)) for item in brief["evidence_requirements"])
     for title, key in [
         ("Advance rules", "qualification_rules"), ("Reject rules", "rejection_rules"),
@@ -322,6 +370,10 @@ def _render_brief(brief: Dict[str, Any]) -> str:
     ]:
         lines.extend(["", "## {}".format(title), ""])
         lines.extend("- {}".format(item) for item in brief[key])
+    lines.extend(["", "## Canonical campaign reasoning", ""])
+    for number in range(6):
+        lines.extend(["### Step {}".format(number), "", "```json",
+                      json.dumps(campaign_steps[str(number)], indent=2, ensure_ascii=False), "```", ""])
     lines.extend(["", "## Scope boundary", "",
                   "This brief may name eventual buyer designations, but this Company Intelligence slice does not find or enrich people.", ""])
     return "\n".join(lines)
@@ -346,6 +398,11 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
                 cost["scenario_credits"]["1000"],
             ), "", "### Evidence", "",
         ])
+        if "clay_actions_per_row" in cost:
+            lines.append("- Clay Actions: {} per row; {} for the {}-row pilot".format(
+                cost["clay_actions_per_row"], cost["worst_case_pilot_actions"], cost["pilot_rows"]
+            ))
+            lines.append("- Action estimate basis: {}".format(plan["action_estimate_basis"]))
         for step in plan["evidence_steps"]:
             lines.append("- {} (`{}`): {} credits/row; {}".format(
                 step["canonical_name"], step["x_id"], step["credits_per_row"], step["purpose"]
@@ -363,6 +420,6 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         lines.append("")
     lines.extend([
         "## Human checkpoint", "",
-        "Choose one preliminary route by its exact `plan_id`. Complete and validate Company Intelligence Steps 0–9 for each named company before adapting it into a Step 10 bundle. The plan choice alone does not authorize Clay credits.", "",
+        "Choose one route by its exact `plan_id`. Then complete the campaign-level Steps 0–10 Clay system design and render the operator brief. The plan choice alone does not authorize Clay credits.", "",
     ])
     return "\n".join(lines)

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .benchmarks import run_assurance_benchmarks
 from .campaign_framework import approve_campaign_frame_file, review_campaign_frame_file, start_company_case_file
+from .clay_system_design import build_clay_system
 from .demo import run_demo
 from .discovery import create_company_discovery_plan
 from .framework_workflow import create_framework_review, create_operator_plan
@@ -51,6 +52,12 @@ def main() -> None:
     plan_select.add_argument("--database", type=Path, required=True)
     plan_select.add_argument("--selected-by", required=True)
     plan_select.add_argument("--output", type=Path, default=Path("outputs/plan_review/selected_plan.json"))
+    system_build = subcommands.add_parser("system-build", help="validate and render a complete pre-execution Clay system brief")
+    system_build.add_argument("--database", type=Path, required=True)
+    system_build.add_argument("--campaign", type=Path, required=True)
+    system_build.add_argument("--selected-plan", type=Path, required=True)
+    system_build.add_argument("--input", type=Path, required=True)
+    system_build.add_argument("--output-dir", type=Path, required=True)
     frame_review = subcommands.add_parser("campaign-frame-review", help="validate campaign Steps 0–5 without approval")
     frame_review.add_argument("--database", type=Path, required=True)
     frame_review.add_argument("--campaign-id", required=True)
@@ -119,6 +126,12 @@ def main() -> None:
         path = select_execution_plan(arguments.portfolio, arguments.plan_id, arguments.output,
                                      arguments.database, arguments.selected_by)
         print("Selected execution plan: {}".format(path))
+    if arguments.command == "system-build":
+        outputs = build_clay_system(arguments.database, arguments.campaign, arguments.selected_plan,
+                                    arguments.input, arguments.output_dir)
+        print("Created a Clay system design without running Clay:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
     if arguments.command == "campaign-frame-review":
         result = review_campaign_frame_file(arguments.database, arguments.campaign_id, arguments.input)
         print(json.dumps(result, indent=2))

@@ -1,0 +1,41 @@
+{
+  "campaign_id": "replace-with-selected-campaign-id",
+  "selected_plan_id": "replace-with-selected-plan-id",
+  "steps": {
+    "0": {"campaign_id": "replace-with-selected-campaign-id", "selection_reason": "Why the owner selected this one bounded campaign"},
+    "1": {"offer": "Exact offer", "target_context": "Target company context", "objective": "Business objective", "company_decision": "Advance decision", "prediction": "What must plausibly be true", "exclusions_note": "Explicit scope boundary"},
+    "2": {"customer_outcome": "Customer outcome", "why_the_offer_creates_it": "Causal explanation"},
+    "3": {"conditions": [{"id": "condition-1", "condition": "Necessary condition", "why_value_depends_on_it": "Causal reason"}]},
+    "4": {"observables": [{"id": "observable-1", "condition_id": "condition-1", "measure": "Observable definition", "limitations": "What this alone cannot prove"}]},
+    "5": {"requirements": [{"id": "requirement-1", "observable_id": "observable-1", "fact_needed": "Precise fact", "scope": "Company", "freshness": "Relevant window", "supports": "What supports", "challenges": "What challenges", "rules_out": "What rules out"}]},
+    "6": {
+      "source_setup": "Exact Clay Find Companies setup and table creation order",
+      "source_limitations": "Coverage and source limitations",
+      "find_companies": {
+        "max_rows": 10,
+        "filters": [{"field": "Location", "operator": "is", "value": "Target geography", "reason": "Why this filter serves the campaign"}],
+        "baseline_columns": [{"name": "Company Domain", "clay_source": "Find Companies domain", "purpose": "Identity and later Clay column mapping"}]
+      }
+    },
+    "7": {"requirement_rules": [{"requirement_id": "requirement-1", "source_columns": "Company Domain", "clay_formula": "IF({{Company Domain}}, 'unknown', 'unknown')", "unknown_when": "Required source field is missing or inconclusive"}]},
+    "8": {"checks": [{"name": "Company identity", "clay_rule": "Validate domain and duplicate status", "on_failure": "Hold row for human review; no paid action"}]},
+    "9": {"questions": [{"id": "y-1", "question": "Material business question", "why_it_matters": "Decision impact", "pathways": [{"id": "pathway-1", "name": "Direct evidence", "reason": "Why this route can resolve the question", "criteria": [{"requirement_id": "requirement-1", "criterion": "Testable criterion", "role": "required"}]}]}]},
+    "10": {
+      "table_name": "Campaign pilot",
+      "run_order": "Run free filters and formulas, review identity, then run conditional evidence columns and decisions",
+      "evidence_columns": [{"x_id": "replace-with-selected-x-id", "column_name": "Evidence", "input_columns": "Company Domain", "run_condition": "Only eligible and still unknown rows", "setup": "Exact Clay action fields and values", "requirement_id": "requirement-1", "output_field": "Factual result"}],
+      "decision_columns": [{"column_name": "Decision", "mode": "formula", "run_condition": "Evidence exists", "input_columns": "Evidence", "clay_formula": "IF({{Evidence}}, 'review', 'unknown')"}],
+      "qa_cases": [{"scenario": "Positive and negative pilot rows", "expected_behavior": "Correct gate and evidence route"}, {"scenario": "Missing data and source error", "expected_behavior": "Unknown or review, never negative by default"}],
+      "stop_rules": ["Stop if a result cannot be mapped to the stated evidence requirement"],
+      "return_instructions": "Return row ID, factual values, source, observed date, result status, credits, actions, and limitations"
+    }
+  },
+  "assurance_loop": {
+    "reasonable_assurance": "Stop when the active Y set is sufficiently supported, material contradictions are addressed, and another X is unlikely to change the decision.",
+    "more_x": "If the same C and Y remain material, compare additional Clay X choices, their incremental credits and actions, then issue a revised brief.",
+    "revise_c": "If E reveals an inadequate C or pathway, record the affected E and revise the C/pathway before retrieving X.",
+    "add_y": "If E reveals a new material business question, record why it matters, derive C and evidence requirements, then retrieve Clay X.",
+    "stop_unresolved": "Stop when material uncertainty remains but no feasible or affordable Clay route can resolve it.",
+    "stop_negative": "Stop only when usable evidence materially contradicts fit or establishes a disqualifier."
+  }
+}
