@@ -6,7 +6,7 @@ This is a maintained implementation summary of the owner's *First Principles GTM
 
 Company Intelligence buys enough confidence to decide whether a company is worth advancing for **one selected campaign**. It is not a generic company profile, score, or promise that a company will buy. People Intelligence, outreach, sequences, CRM, signals, and performance learning are separate contracts.
 
-The original PDF explains the business sequence using a named company. The owner has clarified a preceding **system-building use** of the same 12 steps: before Clay has returned any rows, design the conditional Clay method for Steps 6–10 and the Step 11 assurance policy. Do not invent company facts or label designed steps as executed.
+The original PDF explains the business sequence using a named company. The owner has clarified a preceding **system-building use** of the same 12 steps: before Clay has returned any rows, design the conditional Clay method for Steps 6–10 and the Step 11 assurance policy. This is not a second phase performed after a route is chosen. After Steps 0–5 and the full catalogue audit, every materially distinct feasible route must be carried through conditional Steps 6–10 and Step 11 before the owner compares and selects a strategy. Do not invent company facts or label designed steps as executed.
 
 ## Fixed causal order
 
@@ -23,9 +23,11 @@ The original PDF explains the business sequence using a named company. The owner
 | 8 | Is this the right, active entity? | Domain, operating-presence, duplicate, and source-quality checks before paid actions. |
 | 9 | Which remaining uncertainties could change the decision? | Connected Y questions, C criteria, alternative pathways, roles, and disqualifiers. Actual active paths depend on row results. |
 | 10 | Which feasible combination of actions best reduces those uncertainties? | Conditional, costed Clay X bundle with exact inputs, order, outputs, and gaps. |
-| 11 | Have we reached reasonable assurance? | Policy for assessing returned E collectively and continuing or stopping. Actual decision awaits E. |
+| 11 | Have we reached reasonable assurance? | Assumed policy for assessing returned E collectively and continuing or stopping. It is designed without screenshots; the actual decision awaits E. |
 
 An output at each step must give the next step its input. When a requirement can already be answered by reliable baseline facts, do not buy the same fact again. A basic filter is not proof of a deeper condition.
+
+The pre-execution portfolio is atomic: a Steps 0–5-only output is incomplete and must not be presented as the route-selection checkpoint. Each option must expose its source setup, formulas, quality controls, unresolved reasoning pathways, configured actions, cost/action model, QA, stop rules, evidence return contract, assumptions, and all Step 11 continuation/stop branches. Selection chooses among complete designs; it does not trigger a new design exercise.
 
 ## Y, C, X, E, Assessment, and Assurance
 

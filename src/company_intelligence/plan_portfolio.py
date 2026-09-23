@@ -1,7 +1,7 @@
-"""Holistic campaign briefs and human-selected execution-plan portfolios.
+"""Atomic pre-execution strategy portfolios for one selected campaign.
 
-This module compares preliminary campaign-level routes. It does not replace
-the named-company reasoning or authorize Step 10 evidence execution.
+Every route is designed through conditional Steps 6–10 and an assumed Step 11
+policy before human selection. Nothing here authorizes Clay execution.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from .catalogue.ai_models import load_bundled_clay_use_ai_costs
 from .framework_workflow import review_case
 from .schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion
 from .storage import CompanyIntelligenceStore
+from .strategy_design import validate_pre_execution_strategy
 
 
 BRIEF_REQUIRED = {
@@ -31,6 +32,7 @@ PLAN_REQUIRED = {
     "plan_id", "name", "summary", "approach", "evidence_steps",
     "decision_steps", "expected_coverage", "strengths", "limitations", "risks",
     "qa_steps", "stop_rules", "clay_actions_per_row", "action_estimate_basis", "source_cost",
+    "system_design",
 }
 
 
@@ -66,6 +68,8 @@ def create_execution_plan_portfolio(
     ai_models = load_bundled_clay_use_ai_costs()
     requirement_ids = {item["id"] for item in campaign_steps["5"]["requirements"]}
     normalized_plans = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
+    for item in normalized_plans:
+        validate_pre_execution_strategy(campaign_steps, brief, item, item["system_design"])
     budget = brief["volume_and_budget"]
     over_budget = [
         item["plan_id"] for item in normalized_plans
@@ -95,12 +99,12 @@ def create_execution_plan_portfolio(
         "causal_review": causal_review,
         "route_space_review": route_space_review,
         "execution_plans": normalized_plans,
-        "scope": "preliminary_campaign_level_options_only",
+        "scope": "complete_pre_execution_strategy_options",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
         "workflow_status": {
             "stage": "route_selection_pending",
-            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison"],
-            "not_yet_complete": ["owner_route_selection", "steps_6_10_clay_system_design", "step_11_assurance_policy", "live_clay_execution", "evidence_assessment"],
+            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "all_candidate_steps_6_10", "all_candidate_step_11_policies"],
+            "not_yet_complete": ["owner_route_selection", "selected_design_freeze", "live_clay_execution", "evidence_assessment"],
         },
     }
 
@@ -171,6 +175,8 @@ def select_execution_plan(
     ai_models = load_bundled_clay_use_ai_costs()
     requirement_ids = {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}
     normalized = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
+    for item in normalized:
+        validate_pre_execution_strategy(portfolio["campaign_steps"], brief, item, item["system_design"])
     if normalized != plans:
         raise ValueError("Plan portfolio costs or capabilities changed after review")
     if len({item["plan_id"] for item in plans}) != len(plans):
@@ -198,11 +204,11 @@ def select_execution_plan(
         "selected_plan": selected,
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
         "workflow_status": {
-            "stage": "clay_system_design_pending",
-            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "owner_route_selection"],
-            "not_yet_complete": ["steps_6_10_clay_system_design", "step_11_assurance_policy", "live_clay_execution", "evidence_assessment"],
+            "stage": "selected_design_ready_to_freeze",
+            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "all_candidate_steps_6_10", "all_candidate_step_11_policies", "owner_route_selection"],
+            "not_yet_complete": ["selected_design_freeze", "live_clay_execution", "evidence_assessment"],
         },
-        "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
+        "scope": "selected_complete_pre_execution_strategy_not_credit_approval",
     }
     digest = _selection_digest(result)
     selection = store.save(CampaignPlanSelection(
@@ -386,6 +392,7 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
         raise ValueError("Clay Action estimate needs an explicit basis")
 
     evidence_cost = 0.0
+    evidence_fixed_cost = 0.0
     normalized_evidence = []
     action_ids = set()
     for step in plan["evidence_steps"]:
@@ -403,14 +410,40 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
             raise ValueError("Unknown canonical X_ID: {}".format(step.get("x_id")))
         if capability.applies_to.casefold() not in {"company", "both"}:
             raise ValueError("{} does not apply to Company records".format(capability.x_id))
-        if capability.estimated_cost is None or capability.cost_unit != "credits_per_row":
-            raise ValueError("{} lacks a fixed credits-per-row cost".format(capability.x_id))
-        evidence_cost += capability.estimated_cost
+        assumption = step.get("cost_assumption")
+        if capability.estimated_cost is not None and capability.cost_unit == "credits_per_row":
+            if assumption not in (None, {}):
+                if (assumption.get("pricing_status") != "catalogue_fixed"
+                        or assumption.get("data_credits_per_row") != capability.estimated_cost
+                        or assumption.get("fixed_data_credits", 0) != 0):
+                    raise ValueError("{} fixed catalogue cost cannot be overridden".format(capability.x_id))
+            assumption = {
+                "pricing_status": "catalogue_fixed",
+                "data_credits_per_row": capability.estimated_cost,
+                "fixed_data_credits": 0,
+                "basis": "Canonical catalogue fixed credits-per-row value",
+            }
+        else:
+            if not isinstance(assumption, dict) or assumption.get("pricing_status") != "verified_normalized_cost":
+                raise ValueError("{} needs a verified normalized cost for its {} pricing".format(
+                    capability.x_id, capability.cost_unit or "unpriced"))
+            for field in ("basis", "verification_source", "verified_at"):
+                if not isinstance(assumption.get(field), str) or not assumption[field].strip():
+                    raise ValueError("{} verified cost needs {}".format(capability.x_id, field))
+            per_row = assumption.get("data_credits_per_row")
+            fixed = assumption.get("fixed_data_credits", 0)
+            if any(not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0
+                   for value in (per_row, fixed)):
+                raise ValueError("{} verified normalized cost must be non-negative".format(capability.x_id))
+        evidence_cost += assumption["data_credits_per_row"]
+        evidence_fixed_cost += assumption.get("fixed_data_credits", 0)
         normalized_evidence.append({
             **step,
             "canonical_name": capability.canonical_name,
             "provider": capability.provider,
-            "credits_per_row": capability.estimated_cost,
+            "credits_per_row": assumption["data_credits_per_row"],
+            "fixed_credits": assumption.get("fixed_data_credits", 0),
+            "cost_assumption": assumption,
         })
 
     decision_cost = 0.0
@@ -459,14 +492,15 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
     normalized["evidence_steps"] = normalized_evidence
     normalized["cost_model"] = {
         "evidence_credits_per_row": evidence_cost,
+        "evidence_fixed_credits": evidence_fixed_cost,
         "source_credits_per_row": source_per_row,
         "source_fixed_credits": source_fixed,
         "source_clay_actions_per_row": source_actions,
         "decision_credits_per_eligible_row": decision_cost,
         "worst_case_credits_per_row": worst_case,
         "pilot_rows": pilot_rows,
-        "worst_case_pilot_credits": worst_case * pilot_rows + source_fixed,
-        "scenario_credits": {str(rows): worst_case * rows + source_fixed for rows in (10, 100, 1000)},
+        "worst_case_pilot_credits": worst_case * pilot_rows + source_fixed + evidence_fixed_cost,
+        "scenario_credits": {str(rows): worst_case * rows + source_fixed + evidence_fixed_cost for rows in (10, 100, 1000)},
         "formula_steps_are_credit_free": True,
     }
     actions = plan.get("clay_actions_per_row")
@@ -544,21 +578,29 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
     lines = [
         "# Execution Plan Portfolio", "",
         "Campaign: **{}**".format(portfolio["campaign_name"]), "",
-        "Status: **Preliminary campaign-level options awaiting human selection**.",
-        "Validated: **Steps 0–5, catalogue audit, and route comparison only**.",
-        "Not complete: **owner route selection, Steps 6–10 system design, Step 11 policy, live Clay execution, and evidence assessment**.",
-        "These cost comparisons are not a Clay Execution Brief. Do not run enrichments yet.", "",
+        "Status: **Complete pre-execution Steps 0–11 strategy options awaiting human selection**.",
+        "Validated: **shared Steps 0–5, full catalogue audit, route comparison, and every route's conditional Steps 6–10 plus Step 11 policy**.",
+        "Not complete: **owner route selection, selected-design freeze, live Clay execution, and evidence assessment**.",
+        "Step 11 is an assumed policy, not a reasonable-assurance conclusion. Do not run enrichments yet.", "",
+        "## Shared causal design — Steps 0–5", "",
+        "These steps apply unchanged to every strategy below.", "",
+    ]
+    for number in range(6):
+        lines.extend(["### Step {}".format(number), "", "```json",
+                      json.dumps(portfolio["campaign_steps"][str(number)], indent=2, ensure_ascii=False),
+                      "```", ""])
+    lines.extend([
         "## Route-space review", "",
         "- Generation basis: {}".format(portfolio["route_space_review"]["generation_basis"]),
         "- Catalogue audit: {} Company/Both capabilities accounted for; SHA-256 {}".format(
             len(audit_rows),
             portfolio["route_space_review"]["catalogue_audit"]["inventory_sha256"]),
-        "- Catalogue dispositions: {} fixed-price candidates, {} feasibility gaps, {} not relevant.".format(
+        "- Catalogue dispositions: {} cost-resolved candidates, {} feasibility gaps, {} not relevant.".format(
             audit_counts["candidate"], audit_counts["feasibility_gap"], audit_counts["not_relevant"]),
         "- This verifies inventory coverage and recorded assessments, not the correctness of semantic judgments or every possible route.",
         "- Comparison dimensions: {}".format(", ".join(portfolio["route_space_review"]["comparison_dimensions"])),
         "- Closure rationale: {}".format(portfolio["route_space_review"]["closure_reason"]), "",
-    ]
+    ])
     for candidate in portfolio["route_space_review"]["candidates"]:
         lines.append("- **{}** (`{}`; Step 5: {}): {} — {}".format(
             candidate["route_id"], candidate["disposition"], ", ".join(candidate["requirement_ids"]),
@@ -599,6 +641,16 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
             lines.append("- **{}{}**: {} — run when {}".format(
                 step["mode"].replace("_", " ").title(), model, step["purpose"], step["run_condition"]
             ))
+        lines.extend(["", "### Complete conditional Steps 6–10", ""])
+        for number in range(6, 11):
+            lines.extend(["#### Step {}".format(number), "", "```json",
+                          json.dumps(plan["system_design"]["steps"][str(number)], indent=2, ensure_ascii=False),
+                          "```", ""])
+        lines.extend(["### Step 11 — assumed assurance policy", "", "Pre-execution assumptions:", ""])
+        lines.extend("- {}".format(value) for value in plan["system_design"]["pre_execution_assumptions"])
+        lines.extend(["", "```json",
+                      json.dumps(plan["system_design"]["assurance_loop"], indent=2, ensure_ascii=False),
+                      "```", ""])
         for label, key in [("Strengths", "strengths"), ("Limitations", "limitations"),
                            ("Risks", "risks"), ("QA", "qa_steps"), ("Stop rules", "stop_rules")]:
             lines.extend(["", "### {}".format(label), ""])
@@ -606,6 +658,6 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         lines.append("")
     lines.extend([
         "## Human checkpoint", "",
-        "Choose one route by its exact `plan_id`. Then complete the campaign-level Steps 0–10 Clay system design and render the operator brief. The plan choice alone does not authorize Clay credits.", "",
+        "Choose one complete strategy by its exact `plan_id`. `system-build` will only revalidate, freeze, and render that already-designed route; it will not create missing Steps 6–11. The choice alone does not authorize Clay credits.", "",
     ])
     return "\n".join(lines)

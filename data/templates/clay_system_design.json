@@ -1,13 +1,5 @@
 {
-  "campaign_id": "replace-with-selected-campaign-id",
-  "selected_plan_id": "replace-with-selected-plan-id",
   "steps": {
-    "0": {"campaign_id": "replace-with-selected-campaign-id", "selection_reason": "Why the owner selected this one bounded campaign"},
-    "1": {"offer": "Exact offer", "target_context": "Target company context", "objective": "Business objective", "company_decision": "Advance decision", "prediction": "What must plausibly be true", "exclusions_note": "Explicit scope boundary"},
-    "2": {"customer_outcome": "Customer outcome", "why_the_offer_creates_it": "Causal explanation"},
-    "3": {"conditions": [{"id": "condition-1", "condition": "Necessary condition", "why_value_depends_on_it": "Causal reason"}]},
-    "4": {"observables": [{"id": "observable-1", "condition_id": "condition-1", "measure": "Observable definition", "limitations": "What this alone cannot prove"}]},
-    "5": {"requirements": [{"id": "requirement-1", "observable_id": "observable-1", "fact_needed": "Exact public fact to establish or disprove", "source_type": "Named public source class", "decision_impact": "How the result changes the company decision", "scope": "Company", "freshness": "Relevant window", "supports": "What supports", "challenges": "What challenges", "rules_out": "What rules out"}]},
     "6": {
       "source_setup": "Exact Clay Find Companies setup and table creation order",
       "source_limitations": "Coverage and source limitations",
@@ -30,10 +22,17 @@
       "return_instructions": "Return row ID, factual values, source, observed date, result status, credits, actions, and limitations"
     }
   },
+  "pre_execution_assumptions": [
+    "No Clay evidence exists yet, so no company-level assurance conclusion is being claimed.",
+    "Future screenshots or exports will be treated as E and assessed against every affected Y and C.",
+    "Missing data, source errors, and ambiguity remain unknown rather than negative evidence."
+  ],
   "assurance_loop": {
+    "mode": "pre_execution_policy_without_evidence",
     "reasonable_assurance": "Stop when the active Y set is sufficiently supported, material contradictions are addressed, and another X is unlikely to change the decision.",
     "more_x": "If the same C and Y remain material, compare additional Clay X choices, their incremental credits and actions, then issue a revised brief.",
-    "revise_c": "If E reveals an inadequate C or pathway, record the affected E and revise the C/pathway before retrieving X.",
+    "revise_pathway": "If E shows the active pathway is wrong, preserve the old pathway, record the change, and revise or switch the pathway before choosing another X.",
+    "add_c": "If E reveals a missing material condition, add or revise C and its Evidence Requirement before retrieving another X.",
     "add_y": "If E reveals a new material business question, record why it matters, derive C and evidence requirements, then retrieve Clay X.",
     "stop_unresolved": "Stop when material uncertainty remains but no feasible or affordable Clay route can resolve it.",
     "stop_negative": "Stop only when usable evidence materially contradicts fit or establishes a disqualifier."

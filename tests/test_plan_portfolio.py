@@ -32,6 +32,67 @@ def brief():
     }
 
 
+def system_design(mode="formula", action_id="jobs-lookup", x_id="X-95D4EAD80A", requirement_ids=None):
+    requirement_ids = requirement_ids or ["r1"]
+    decision = {
+        "column_name": "Decision", "mode": mode, "run_condition": "Evidence exists",
+        "input_columns": "Evidence",
+    }
+    if mode == "formula":
+        decision["clay_formula"] = "IF({{Evidence}}, 'review', 'unknown')"
+    else:
+        decision.update({
+            "model": "Helium", "prompt": "Classify only the supplied evidence against the stated requirement.",
+            "output_schema": "status, rationale, source", "human_review_rule": "Review ambiguous or conflicting evidence",
+        })
+    rules = [{
+        "requirement_id": requirement_id, "source_columns": "Company Domain",
+        "clay_formula": "IF({{Company Domain}}, 'unknown', 'unknown')",
+        "unknown_when": "Required source evidence is missing or inconclusive",
+    } for requirement_id in requirement_ids]
+    criteria = [{"requirement_id": requirement_id, "criterion": "Testable evidence criterion", "role": "required"}
+                for requirement_id in requirement_ids]
+    return {
+        "steps": {
+            "6": {"source_setup": "Create the Clay table with Find Companies and map the company domain",
+                  "source_limitations": "Coverage varies by company and source recency",
+                  "find_companies": {"max_rows": 10,
+                                     "filters": [{"field": "Location", "operator": "is", "value": "India", "reason": "Campaign geography"}],
+                                     "baseline_columns": [{"name": "Company Domain", "clay_source": "Find Companies domain", "purpose": "Identity and action input"}]}},
+            "7": {"requirement_rules": rules},
+            "8": {"checks": [{"name": "Company identity", "clay_rule": "Validate domain and duplicate status", "on_failure": "Hold row; run no paid action"}]},
+            "9": {"questions": [{"id": "y-1", "question": "Does the evidence support campaign fit?", "why_it_matters": "Changes advance or reject decision",
+                                   "pathways": [{"id": "path-1", "name": "Direct evidence", "reason": "Tests the defined requirements", "criteria": criteria}]}]},
+            "10": {"table_name": "Campaign pilot", "run_order": "Run baseline and identity checks before conditional evidence actions",
+                   "evidence_columns": [{"action_id": action_id, "x_id": x_id, "column_name": "Evidence", "input_columns": "Company Domain",
+                                         "run_condition": "Eligible and still unknown", "setup": "Configure the exact canonical action inputs",
+                                         "requirement_ids": requirement_ids, "output_field": "Factual result"}],
+                   "decision_columns": [decision],
+                   "qa_cases": [{"case_type": "positive", "scenario": "Source supports the requirement", "expected_behavior": "Support with provenance"},
+                                {"case_type": "negative", "scenario": "Usable source contradicts it", "expected_behavior": "Contradiction, not error"},
+                                {"case_type": "missing", "scenario": "Missing or failed source", "expected_behavior": "Unknown, not negative"},
+                                {"case_type": "boundary", "scenario": "Value equals the stated boundary", "expected_behavior": "Apply boundary consistently"}],
+                   "stop_rules": ["Stop if evidence cannot be mapped to a requirement"],
+                   "return_instructions": "Return row ID, facts, source, observed date, status, credits, actions, and limitations"},
+        },
+        "pre_execution_assumptions": [
+            "No Clay evidence exists yet, so no assurance conclusion is claimed.",
+            "Future screenshots or exports will be assessed against all affected criteria.",
+            "Missing data and provider errors remain unknown rather than negative.",
+        ],
+        "assurance_loop": {
+            "mode": "pre_execution_policy_without_evidence",
+            "reasonable_assurance": "Stop when active questions are sufficiently supported and more evidence is unlikely to change the decision.",
+            "more_x": "Compare another Clay X when the same material criterion remains unresolved.",
+            "revise_pathway": "Revise or switch the pathway when returned evidence changes the appropriate route.",
+            "add_c": "Add or revise C and its evidence requirement when evidence reveals a missing material condition.",
+            "add_y": "Add a new Y only when evidence reveals a new material business question.",
+            "stop_unresolved": "Stop unresolved when no feasible or affordable evidence route remains.",
+            "stop_negative": "Stop negative only when usable evidence establishes contradiction or a disqualifier.",
+        },
+    }
+
+
 def plan(plan_id, mode="formula", cost=0):
     step = {
         "mode": mode, "purpose": "Classify supplied jobs", "run_condition": "Jobs is not empty",
@@ -55,6 +116,7 @@ def plan(plan_id, mode="formula", cost=0):
                         "basis": "Synthetic fixture treats candidate sourcing as zero credits",
                         "verification_source": "Synthetic test pricing fixture",
                         "verified_at": "2026-09-21"},
+        "system_design": system_design(mode=mode),
     }
 
 
@@ -152,8 +214,38 @@ class PlanPortfolioTests(unittest.TestCase):
                    limitations_review="Provider limitations need a specific operator review before inclusion",
                    source_review="Source match status is not assumed from catalogue name",
                    constraints_review="Geographic and industry constraints need an explicit check")
-        with self.assertRaisesRegex(ValueError, "feasibility_gap"):
-            validate_catalogue_audit(audit, catalogue, {"r1"}, [plan("a"), plan("b")])
+        validate_catalogue_audit(audit, catalogue, {"r1"}, [plan("a"), plan("b")])
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            unresolved = plan("unresolved")
+            unresolved["evidence_steps"][0]["x_id"] = unpriced.x_id
+            unresolved["system_design"]["steps"]["10"]["evidence_columns"][0]["x_id"] = unpriced.x_id
+            review = route_space("unresolved", "good")
+            review["catalogue_audit"] = audit
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": review,
+                "execution_plans": [unresolved, plan("good")],
+            }))
+            with self.assertRaisesRegex(ValueError, "verified normalized cost"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "review")
+            unresolved["evidence_steps"][0]["cost_assumption"] = {
+                "pricing_status": "verified_normalized_cost", "data_credits_per_row": 1.25,
+                "fixed_data_credits": 0, "basis": "One verified provider run per candidate row",
+                "verification_source": "Synthetic provider pricing snapshot", "verified_at": "2026-09-23",
+            }
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": review,
+                "execution_plans": [unresolved, plan("good")],
+            }))
+            outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "costed")
+            portfolio = json.loads(outputs["portfolio_json"].read_text())
+            self.assertEqual(portfolio["execution_plans"][0]["evidence_steps"][0]["credits_per_row"], 1.25)
 
     def test_plan_uses_action_instances_and_requires_verified_source_cost(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -180,6 +272,32 @@ class PlanPortfolioTests(unittest.TestCase):
             }))
             with self.assertRaisesRegex(ValueError, "source pricing must be verified"):
                 create_execution_plan_portfolio(campaign_path, input_path, root / "cost")
+
+    def test_plan_review_rejects_any_route_without_complete_steps_six_to_eleven(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            incomplete = plan("incomplete")
+            del incomplete["system_design"]["steps"]["10"]
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": route_space("incomplete", "good"),
+                "execution_plans": [incomplete, plan("good")],
+            }))
+            with self.assertRaisesRegex(ValueError, "conditional Steps 6–10"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "missing-step")
+            incomplete = plan("incomplete")
+            del incomplete["system_design"]["assurance_loop"]["add_c"]
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": route_space("incomplete", "good"),
+                "execution_plans": [incomplete, plan("good")],
+            }))
+            with self.assertRaisesRegex(ValueError, "add_c"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "missing-assurance")
 
     def test_plan_review_cannot_close_with_unassessed_routes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -288,6 +406,7 @@ class PlanPortfolioTests(unittest.TestCase):
             for route, x_id in zip(routes, ("X-D637DE4841", "X-0A283ED7E5")):
                 route["evidence_steps"][0].update({"x_id": x_id, "purpose": "Find public evidence-work description",
                                                    "why_this_x_answers_requirement": "Examines public company text for the named workflow"})
+                route["system_design"]["steps"]["10"]["evidence_columns"][0]["x_id"] = x_id
                 route["decision_steps"][0].update({"purpose": "Classify supplied evidence-work text",
                                                    "run_condition": "Evidence-work text is present",
                                                    "deterministic_rule": "Flag explicit named workflow terms"})
@@ -414,16 +533,22 @@ class PlanPortfolioTests(unittest.TestCase):
             portfolio = json.loads(outputs["portfolio_json"].read_text())
             self.assertEqual(portfolio["selection"]["status"], "pending_human_selection")
             self.assertEqual(portfolio["workflow_status"]["stage"], "route_selection_pending")
-            self.assertIn("steps_6_10_clay_system_design", portfolio["workflow_status"]["not_yet_complete"])
+            self.assertIn("all_candidate_steps_6_10", portfolio["workflow_status"]["validated"])
+            self.assertNotIn("steps_6_10_clay_system_design", portfolio["workflow_status"]["not_yet_complete"])
             self.assertEqual(portfolio["execution_plans"][0]["cost_model"]["scenario_credits"]["1000"], 500)
             self.assertEqual(portfolio["execution_plans"][1]["cost_model"]["scenario_credits"]["1000"], 1500)
             self.assertIn("Eventual target designations", outputs["brief"].read_text())
+            self.assertIn("Shared causal design — Steps 0–5", outputs["portfolio"].read_text())
+            self.assertIn("### Step 5", outputs["portfolio"].read_text())
+            self.assertIn("Complete conditional Steps 6–10", outputs["portfolio"].read_text())
+            self.assertIn("Step 11 — assumed assurance policy", outputs["portfolio"].read_text())
+            self.assertIn("will not create missing Steps 6–11", outputs["portfolio"].read_text())
 
             selected = select_execution_plan(outputs["portfolio_json"], "formula-first", root / "selected.json",
                                              store.database_path, "Test CEO")
             selected_data = json.loads(selected.read_text())
             self.assertEqual(selected_data["plan_selection"]["status"], "selected")
-            self.assertEqual(selected_data["workflow_status"]["stage"], "clay_system_design_pending")
+            self.assertEqual(selected_data["workflow_status"]["stage"], "selected_design_ready_to_freeze")
             saved = store.get(CampaignPlanSelection, selected_data["plan_selection_id"])
             self.assertEqual(saved.selected_plan_id, "formula-first")
             with self.assertRaisesRegex(ValueError, "already has a selected plan"):

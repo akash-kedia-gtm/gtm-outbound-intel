@@ -95,10 +95,6 @@ def validate_catalogue_audit(audit: Any, capabilities: Iterable[CatalogueCapabil
             for field in ("input_review", "output_review", "limitations_review", "source_review", "constraints_review"):
                 if not isinstance(row.get(field), str) or len(row[field].split()) < 4:
                     raise ValueError("Relevant capability {} needs a substantive {}".format(x_id, field))
-            item = by_id[x_id]
-            fixed_price = item.estimated_cost is not None and item.cost_unit == "credits_per_row"
-            if disposition == "candidate" and not fixed_price:
-                raise ValueError("Unpriced or non-per-row capability must be a feasibility_gap: {}".format(x_id))
         else:
             raise ValueError("Unreviewed catalogue capability blocks plan review: {}".format(x_id))
     if seen != set(by_id):

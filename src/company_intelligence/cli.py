@@ -56,11 +56,10 @@ def main() -> None:
     plan_select.add_argument("--database", type=Path, required=True)
     plan_select.add_argument("--selected-by", required=True)
     plan_select.add_argument("--output", type=Path, default=Path("outputs/plan_review/selected_plan.json"))
-    system_build = subcommands.add_parser("system-build", help="validate and render a complete pre-execution Clay system brief")
+    system_build = subcommands.add_parser("system-build", help="freeze and render the selected complete pre-execution Clay strategy")
     system_build.add_argument("--database", type=Path, required=True)
     system_build.add_argument("--campaign", type=Path, required=True)
     system_build.add_argument("--selected-plan", type=Path, required=True)
-    system_build.add_argument("--input", type=Path, required=True)
     system_build.add_argument("--output-dir", type=Path, required=True)
     frame_review = subcommands.add_parser("campaign-frame-review", help="validate campaign Steps 0–5 without approval")
     frame_review.add_argument("--database", type=Path, required=True)
@@ -140,7 +139,7 @@ def main() -> None:
         print("Selected execution plan: {}".format(path))
     if arguments.command == "system-build":
         outputs = build_clay_system(arguments.database, arguments.campaign, arguments.selected_plan,
-                                    arguments.input, arguments.output_dir)
+                                    arguments.output_dir)
         print("Created a Clay system design without running Clay:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
