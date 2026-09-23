@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Union
 
 from .catalogue.loader import load_bundled_canonical_catalogue
+from .catalogue.audit import validate_catalogue_audit
 from .catalogue.ai_models import load_bundled_clay_use_ai_costs
 from .framework_workflow import review_case
 from .schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion
@@ -29,7 +30,7 @@ BRIEF_REQUIRED = {
 PLAN_REQUIRED = {
     "plan_id", "name", "summary", "approach", "evidence_steps",
     "decision_steps", "expected_coverage", "strengths", "limitations", "risks",
-    "qa_steps", "stop_rules", "clay_actions_per_row", "action_estimate_basis",
+    "qa_steps", "stop_rules", "clay_actions_per_row", "action_estimate_basis", "source_cost",
 }
 
 
@@ -58,7 +59,10 @@ def create_execution_plan_portfolio(
         raise ValueError("An execution-plan portfolio requires at least two complete plans")
     _validate_route_space_review(route_space_review, plans, campaign_steps)
 
-    capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
+    catalogue = load_bundled_canonical_catalogue()
+    validate_catalogue_audit(route_space_review.get("catalogue_audit"), catalogue,
+                             {item["id"] for item in campaign_steps["5"]["requirements"]}, plans)
+    capabilities = {item.x_id: item for item in catalogue}
     ai_models = load_bundled_clay_use_ai_costs()
     requirement_ids = {item["id"] for item in campaign_steps["5"]["requirements"]}
     normalized_plans = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
@@ -93,6 +97,11 @@ def create_execution_plan_portfolio(
         "execution_plans": normalized_plans,
         "scope": "preliminary_campaign_level_options_only",
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
+        "workflow_status": {
+            "stage": "route_selection_pending",
+            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison"],
+            "not_yet_complete": ["owner_route_selection", "steps_6_10_clay_system_design", "step_11_assurance_policy", "live_clay_execution", "evidence_assessment"],
+        },
     }
 
     output_directory = Path(output_directory)
@@ -155,7 +164,10 @@ def select_execution_plan(
     if len(plans) < 2:
         raise ValueError("Plan selection requires at least two reviewed alternatives")
     _validate_route_space_review(portfolio.get("route_space_review"), plans, portfolio["campaign_steps"])
-    capabilities = {item.x_id: item for item in load_bundled_canonical_catalogue()}
+    catalogue = load_bundled_canonical_catalogue()
+    validate_catalogue_audit(portfolio["route_space_review"].get("catalogue_audit"), catalogue,
+                             {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}, plans)
+    capabilities = {item.x_id: item for item in catalogue}
     ai_models = load_bundled_clay_use_ai_costs()
     requirement_ids = {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}
     normalized = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
@@ -185,6 +197,11 @@ def select_execution_plan(
         "route_space_review": portfolio["route_space_review"],
         "selected_plan": selected,
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
+        "workflow_status": {
+            "stage": "clay_system_design_pending",
+            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "owner_route_selection"],
+            "not_yet_complete": ["steps_6_10_clay_system_design", "step_11_assurance_policy", "live_clay_execution", "evidence_assessment"],
+        },
         "scope": "preliminary_route_not_per_company_step_10_or_credit_approval",
     }
     digest = _selection_digest(result)
@@ -370,7 +387,12 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
 
     evidence_cost = 0.0
     normalized_evidence = []
+    action_ids = set()
     for step in plan["evidence_steps"]:
+        action_id = step.get("action_id")
+        if not isinstance(action_id, str) or not action_id.strip() or action_id in action_ids:
+            raise ValueError("Every configured Clay X use needs a unique action_id")
+        action_ids.add(action_id)
         linked = step.get("requirement_ids")
         if (not isinstance(linked, list) or not linked or any(not isinstance(x, str) for x in linked)
                 or not set(linked).issubset(requirement_ids)
@@ -415,22 +437,43 @@ def _normalize_plan(plan: Dict[str, Any], capabilities: Dict[str, Any], ai_model
                     )
             decision_cost += cost
 
-    worst_case = evidence_cost + decision_cost
+    source_cost = plan["source_cost"]
+    if not isinstance(source_cost, dict) or source_cost.get("verification_status") != "verified":
+        raise ValueError("Find Companies/source pricing must be verified before a route is called fully costed")
+    for field in ("basis", "verification_source"):
+        if not isinstance(source_cost.get(field), str) or len(source_cost[field].split()) < 3:
+            raise ValueError("Verified source cost needs a substantive {}".format(field))
+    if not isinstance(source_cost.get("verified_at"), str) or not source_cost["verified_at"].strip():
+        raise ValueError("Verified source cost needs verified_at")
+    source_per_row = source_cost.get("data_credits_per_row")
+    source_fixed = source_cost.get("fixed_data_credits", 0)
+    if any(not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0
+           for value in (source_per_row, source_fixed)):
+        raise ValueError("Verified source cost needs non-negative per-row and fixed Data Credits")
+    source_actions = source_cost.get("clay_actions_per_row")
+    if not isinstance(source_actions, int) or isinstance(source_actions, bool) or source_actions < 0:
+        raise ValueError("Verified source cost needs a non-negative Clay Actions estimate")
+    worst_case = source_per_row + evidence_cost + decision_cost
     pilot_rows = int(plan.get("pilot_rows", 10))
     normalized = dict(plan)
     normalized["evidence_steps"] = normalized_evidence
     normalized["cost_model"] = {
         "evidence_credits_per_row": evidence_cost,
+        "source_credits_per_row": source_per_row,
+        "source_fixed_credits": source_fixed,
+        "source_clay_actions_per_row": source_actions,
         "decision_credits_per_eligible_row": decision_cost,
         "worst_case_credits_per_row": worst_case,
         "pilot_rows": pilot_rows,
-        "worst_case_pilot_credits": worst_case * pilot_rows,
-        "scenario_credits": {str(rows): worst_case * rows for rows in (10, 100, 1000)},
+        "worst_case_pilot_credits": worst_case * pilot_rows + source_fixed,
+        "scenario_credits": {str(rows): worst_case * rows + source_fixed for rows in (10, 100, 1000)},
         "formula_steps_are_credit_free": True,
     }
     actions = plan.get("clay_actions_per_row")
     if not isinstance(actions, int) or isinstance(actions, bool) or actions < 1:
         raise ValueError("Each Clay plan needs a positive Clay Actions estimate per row")
+    if actions < source_actions:
+        raise ValueError("Total Clay Actions per row cannot exclude the verified source actions")
     normalized["cost_model"]["clay_actions_per_row"] = actions
     normalized["cost_model"]["worst_case_pilot_actions"] = actions * pilot_rows
     return normalized
@@ -495,13 +538,24 @@ def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any],
 
 
 def _render_portfolio(portfolio: Dict[str, Any]) -> str:
+    audit_rows = portfolio["route_space_review"]["catalogue_audit"]["assessments"]
+    audit_counts = {status: sum(row["disposition"] == status for row in audit_rows)
+                    for status in ("candidate", "feasibility_gap", "not_relevant")}
     lines = [
         "# Execution Plan Portfolio", "",
         "Campaign: **{}**".format(portfolio["campaign_name"]), "",
         "Status: **Preliminary campaign-level options awaiting human selection**.",
-        "These cost comparisons are not a named-company Step 10 bundle. Do not run enrichments yet.", "",
+        "Validated: **Steps 0–5, catalogue audit, and route comparison only**.",
+        "Not complete: **owner route selection, Steps 6–10 system design, Step 11 policy, live Clay execution, and evidence assessment**.",
+        "These cost comparisons are not a Clay Execution Brief. Do not run enrichments yet.", "",
         "## Route-space review", "",
         "- Generation basis: {}".format(portfolio["route_space_review"]["generation_basis"]),
+        "- Catalogue audit: {} Company/Both capabilities accounted for; SHA-256 {}".format(
+            len(audit_rows),
+            portfolio["route_space_review"]["catalogue_audit"]["inventory_sha256"]),
+        "- Catalogue dispositions: {} fixed-price candidates, {} feasibility gaps, {} not relevant.".format(
+            audit_counts["candidate"], audit_counts["feasibility_gap"], audit_counts["not_relevant"]),
+        "- This verifies inventory coverage and recorded assessments, not the correctness of semantic judgments or every possible route.",
         "- Comparison dimensions: {}".format(", ".join(portfolio["route_space_review"]["comparison_dimensions"])),
         "- Closure rationale: {}".format(portfolio["route_space_review"]["closure_reason"]), "",
     ]
@@ -521,6 +575,10 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
             plan["summary"], "", "- Approach: {}".format(plan["approach"]),
             "- Expected coverage: {}".format(plan["expected_coverage"]),
             "- Worst case: {:.2f} credits/company".format(cost["worst_case_credits_per_row"]),
+            "- Find Companies/source component: {:.2f} credits/company + {:.2f} fixed credits; {} Clay Actions/company (verified {} from {}).".format(
+                cost["source_credits_per_row"], cost["source_fixed_credits"],
+                cost["source_clay_actions_per_row"], plan["source_cost"]["verified_at"],
+                plan["source_cost"]["verification_source"]),
             "- 10 / 100 / 1,000 rows: {:.2f} / {:.2f} / {:.2f} credits".format(
                 cost["scenario_credits"]["10"], cost["scenario_credits"]["100"],
                 cost["scenario_credits"]["1000"],

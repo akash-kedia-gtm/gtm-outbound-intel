@@ -23,9 +23,9 @@
     "10": {
       "table_name": "Campaign pilot",
       "run_order": "Run free filters and formulas, review identity, then run conditional evidence columns and decisions",
-      "evidence_columns": [{"x_id": "replace-with-selected-x-id", "column_name": "Evidence", "input_columns": "Company Domain", "run_condition": "Only eligible and still unknown rows", "setup": "Exact Clay action fields and values", "requirement_id": "requirement-1", "output_field": "Factual result"}],
+      "evidence_columns": [{"action_id": "replace-with-selected-action-id", "x_id": "replace-with-selected-x-id", "column_name": "Evidence", "input_columns": "Company Domain", "run_condition": "Only eligible and still unknown rows", "setup": "Exact Clay action fields and values", "requirement_ids": ["requirement-1"], "output_field": "Factual result"}],
       "decision_columns": [{"column_name": "Decision", "mode": "formula", "run_condition": "Evidence exists", "input_columns": "Evidence", "clay_formula": "IF({{Evidence}}, 'review', 'unknown')"}],
-      "qa_cases": [{"scenario": "Positive and negative pilot rows", "expected_behavior": "Correct gate and evidence route"}, {"scenario": "Missing data and source error", "expected_behavior": "Unknown or review, never negative by default"}],
+      "qa_cases": [{"case_type": "positive", "scenario": "Source clearly supports the requirement", "expected_behavior": "Returns support with provenance"}, {"case_type": "negative", "scenario": "Usable source clearly contradicts the requirement", "expected_behavior": "Returns contradiction without treating it as an error"}, {"case_type": "missing", "scenario": "Source is missing, stale, ambiguous, or errors", "expected_behavior": "Returns unknown or review, never negative by default"}, {"case_type": "boundary", "scenario": "Value is exactly on a freshness or qualification boundary", "expected_behavior": "Applies the documented boundary rule consistently"}],
       "stop_rules": ["Stop if a result cannot be mapped to the stated evidence requirement"],
       "return_instructions": "Return row ID, factual values, source, observed date, result status, credits, actions, and limitations"
     }

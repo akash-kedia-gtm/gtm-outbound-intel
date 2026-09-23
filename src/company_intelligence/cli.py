@@ -9,6 +9,8 @@ from pathlib import Path
 from .benchmarks import run_assurance_benchmarks
 from .campaign_framework import approve_campaign_frame_file, review_campaign_frame_file, start_company_case_file
 from .clay_system_design import build_clay_system
+from .catalogue.audit import audit_template
+from .catalogue.loader import load_bundled_canonical_catalogue
 from .demo import run_demo
 from .discovery import create_company_discovery_plan
 from .framework_workflow import create_framework_review, create_operator_plan
@@ -46,6 +48,8 @@ def main() -> None:
     portfolio.add_argument("--campaign", type=Path, required=True)
     portfolio.add_argument("--input", type=Path, required=True)
     portfolio.add_argument("--output-dir", type=Path, default=Path("outputs/plan_review"))
+    catalogue_audit = subcommands.add_parser("catalogue-audit-init", help="create an unreviewed full Company/Both catalogue audit scaffold")
+    catalogue_audit.add_argument("--output", type=Path, required=True)
     plan_select = subcommands.add_parser("plan-select", help="freeze one reviewed execution plan")
     plan_select.add_argument("--portfolio", type=Path, required=True)
     plan_select.add_argument("--plan-id", required=True)
@@ -122,6 +126,14 @@ def main() -> None:
         print("Created holistic campaign brief and execution-plan review:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
+    if arguments.command == "catalogue-audit-init":
+        target = arguments.output
+        if target.exists():
+            raise ValueError("Catalogue audit output exists; do not overwrite a review")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("x") as handle:
+            handle.write(json.dumps(audit_template(load_bundled_canonical_catalogue()), indent=2) + "\n")
+        print("Created unreviewed catalogue audit scaffold: {}".format(target))
     if arguments.command == "plan-select":
         path = select_execution_plan(arguments.portfolio, arguments.plan_id, arguments.output,
                                      arguments.database, arguments.selected_by)

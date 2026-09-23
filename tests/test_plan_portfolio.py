@@ -4,6 +4,9 @@ import unittest
 from pathlib import Path
 
 from company_intelligence.plan_portfolio import create_execution_plan_portfolio, select_execution_plan
+from company_intelligence.catalogue.audit import audit_template
+from company_intelligence.catalogue.audit import validate_catalogue_audit
+from company_intelligence.catalogue.loader import load_bundled_canonical_catalogue
 from company_intelligence.schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion, ClientProfile
 from company_intelligence.storage import CompanyIntelligenceStore
 
@@ -41,12 +44,17 @@ def plan(plan_id, mode="formula", cost=0):
         step["model"] = "Helium"
     return {
         "plan_id": plan_id, "name": plan_id, "summary": "Complete option", "approach": "Native job search",
-        "evidence_steps": [{"x_id": "X-95D4EAD80A", "purpose": "Find active jobs", "run_when": "Every candidate",
+        "evidence_steps": [{"action_id": "jobs-lookup", "x_id": "X-95D4EAD80A", "purpose": "Find active jobs", "run_when": "Every candidate",
                             "requirement_ids": ["r1"], "why_this_x_answers_requirement": "Returns current role listings and posting dates"}],
         "decision_steps": [step], "expected_coverage": "Structured current jobs",
         "strengths": ["Low cost"], "limitations": ["Source coverage"], "risks": ["Missing data"],
         "qa_steps": ["Test ten rows"], "stop_rules": ["Stop on source error"], "pilot_rows": 10,
         "clay_actions_per_row": 2, "action_estimate_basis": "One job lookup and one conditional classification action",
+        "source_cost": {"verification_status": "verified", "data_credits_per_row": 0,
+                        "fixed_data_credits": 0, "clay_actions_per_row": 1,
+                        "basis": "Synthetic fixture treats candidate sourcing as zero credits",
+                        "verification_source": "Synthetic test pricing fixture",
+                        "verified_at": "2026-09-21"},
     }
 
 
@@ -87,11 +95,23 @@ def route_space(*route_ids):
         "manual_effort": "Human reviews any ambiguous company evidence",
         "failure_modes": "Missing source text leaves fit unresolved",
     }
+    audit = audit_template(load_bundled_canonical_catalogue())
+    for item in audit["assessments"]:
+        item.update(disposition="not_relevant", reason="Synthetic fixture excludes this capability from the sole job-listing requirement")
+        if item["x_id"] == "X-95D4EAD80A":
+            item.update(disposition="candidate", requirement_ids=["r1"],
+                        reason="Synthetic fixture maps this current jobs capability to the published role requirement",
+                        input_review="Company identifier is available in the synthetic test fixture",
+                        output_review="Returns current role listings suitable for this synthetic requirement",
+                        limitations_review="Provider coverage gaps leave the answer unresolved in tests",
+                        source_review="Provider source status is inspected in the test fixture",
+                        constraints_review="Geography and company type constraints require operator review")
     return {
         "generation_basis": "Compared distinct Clay evidence sources after defining the factual requirement",
         "comparison_dimensions": ["evidence_coverage", "source_quality", "cost", "manual_effort", "failure_modes"],
         "closure_reason": "No other distinct feasible route was identified after reviewing the catalogue",
         "unassessed_candidates": [],
+        "catalogue_audit": audit,
         "candidates": [
             {"route_id": route_id, "requirement_ids": ["r1"], "disposition": "included",
              "distinctive_axis": "Different source and verification route for the requirement",
@@ -103,6 +123,64 @@ def route_space(*route_ids):
 
 
 class PlanPortfolioTests(unittest.TestCase):
+    def test_catalogue_audit_rejects_omissions_unreviewed_and_keyword_subsets(self):
+        catalogue = load_bundled_canonical_catalogue()
+        audit = route_space("a", "b")["catalogue_audit"]
+        planned = [plan("a"), plan("b")]
+        validate_catalogue_audit(audit, catalogue, {"r1"}, planned)
+        audit["assessments"].pop()
+        with self.assertRaisesRegex(ValueError, "every Company/Both capability"):
+            validate_catalogue_audit(audit, catalogue, {"r1"}, planned)
+        audit = audit_template(catalogue)
+        with self.assertRaisesRegex(ValueError, "Unreviewed catalogue capability"):
+            validate_catalogue_audit(audit, catalogue, {"r1"}, planned)
+        audit = route_space("a", "b")["catalogue_audit"]
+        audit["scope"] = "keyword_matches_only"
+        with self.assertRaisesRegex(ValueError, "priced or keyword subset"):
+            validate_catalogue_audit(audit, catalogue, {"r1"}, planned)
+
+    def test_catalogue_audit_cannot_silently_discard_unpriced_relevant_x(self):
+        catalogue = load_bundled_canonical_catalogue()
+        audit = route_space("a", "b")["catalogue_audit"]
+        unpriced = next(item for item in catalogue if item.applies_to in {"Company", "Both"}
+                        and (item.estimated_cost is None or item.cost_unit != "credits_per_row"))
+        row = next(item for item in audit["assessments"] if item["x_id"] == unpriced.x_id)
+        row.update(disposition="candidate", requirement_ids=["r1"],
+                   reason="Potential evidence source requires a separate feasibility and pricing check",
+                   input_review="Required inputs must be checked against campaign fields",
+                   output_review="Potential output must be tested against the factual requirement",
+                   limitations_review="Provider limitations need a specific operator review before inclusion",
+                   source_review="Source match status is not assumed from catalogue name",
+                   constraints_review="Geographic and industry constraints need an explicit check")
+        with self.assertRaisesRegex(ValueError, "feasibility_gap"):
+            validate_catalogue_audit(audit, catalogue, {"r1"}, [plan("a"), plan("b")])
+
+    def test_plan_uses_action_instances_and_requires_verified_source_cost(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            campaign = CampaignVersion("Campaign", "Hypothesis", "v1", selection_id="selected")
+            campaign_path = root / "campaign.json"
+            campaign_path.write_text(json.dumps(campaign.to_dict()))
+            duplicate = plan("duplicate")
+            duplicate["evidence_steps"].append(dict(duplicate["evidence_steps"][0]))
+            input_path = root / "input.json"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": route_space("duplicate", "good"),
+                "execution_plans": [duplicate, plan("good")],
+            }))
+            with self.assertRaisesRegex(ValueError, "unique action_id"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "duplicate")
+            unknown_cost = plan("unknown-cost")
+            unknown_cost["source_cost"]["verification_status"] = "unknown"
+            input_path.write_text(json.dumps({
+                "campaign_brief": brief(), "campaign_steps": campaign_steps(campaign, brief()),
+                "causal_review": causal_review(), "route_space_review": route_space("unknown-cost", "good"),
+                "execution_plans": [unknown_cost, plan("good")],
+            }))
+            with self.assertRaisesRegex(ValueError, "source pricing must be verified"):
+                create_execution_plan_portfolio(campaign_path, input_path, root / "cost")
+
     def test_plan_review_cannot_close_with_unassessed_routes(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -213,9 +291,19 @@ class PlanPortfolioTests(unittest.TestCase):
                 route["decision_steps"][0].update({"purpose": "Classify supplied evidence-work text",
                                                    "run_condition": "Evidence-work text is present",
                                                    "deterministic_rule": "Flag explicit named workflow terms"})
+            route_review = route_space("website-keywords", "company-description")
+            for item in route_review["catalogue_audit"]["assessments"]:
+                if item["x_id"] in {"X-D637DE4841", "X-0A283ED7E5"}:
+                    item.update(disposition="candidate", requirement_ids=["r1"],
+                                reason="Synthetic fixture maps public company text to the named workflow requirement",
+                                input_review="Company domain is supplied in the synthetic test fixture",
+                                output_review="Public company text can state the relevant evidence workflow",
+                                limitations_review="A generic mention cannot confirm actual present workload",
+                                source_review="Company owned text is assessed as the source type",
+                                constraints_review="Geography and industry constraints require operator review")
             input_path = root / "input.json"
             input_path.write_text(json.dumps({"campaign_brief": business_brief, "campaign_steps": steps,
-                                              "causal_review": review, "route_space_review": route_space("website-keywords", "company-description"),
+                                              "causal_review": review, "route_space_review": route_review,
                                               "execution_plans": routes}))
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             self.assertIn("Causal review", outputs["brief"].read_text())
@@ -325,6 +413,8 @@ class PlanPortfolioTests(unittest.TestCase):
             outputs = create_execution_plan_portfolio(campaign_path, input_path, root / "review")
             portfolio = json.loads(outputs["portfolio_json"].read_text())
             self.assertEqual(portfolio["selection"]["status"], "pending_human_selection")
+            self.assertEqual(portfolio["workflow_status"]["stage"], "route_selection_pending")
+            self.assertIn("steps_6_10_clay_system_design", portfolio["workflow_status"]["not_yet_complete"])
             self.assertEqual(portfolio["execution_plans"][0]["cost_model"]["scenario_credits"]["1000"], 500)
             self.assertEqual(portfolio["execution_plans"][1]["cost_model"]["scenario_credits"]["1000"], 1500)
             self.assertIn("Eventual target designations", outputs["brief"].read_text())
@@ -333,6 +423,7 @@ class PlanPortfolioTests(unittest.TestCase):
                                              store.database_path, "Test CEO")
             selected_data = json.loads(selected.read_text())
             self.assertEqual(selected_data["plan_selection"]["status"], "selected")
+            self.assertEqual(selected_data["workflow_status"]["stage"], "clay_system_design_pending")
             saved = store.get(CampaignPlanSelection, selected_data["plan_selection_id"])
             self.assertEqual(saved.selected_plan_id, "formula-first")
             with self.assertRaisesRegex(ValueError, "already has a selected plan"):

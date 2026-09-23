@@ -44,7 +44,16 @@ def build_clay_system(
         plan_selection_id=selected.plan_selection_id, content_sha256=digest, design=design,
     ))
     output_directory.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps({"design_id": stored.design_id, "status": "design_only", **design}, indent=2) + "\n")
+    json_path.write_text(json.dumps({
+        "design_id": stored.design_id,
+        "status": "design_only",
+        "workflow_status": {
+            "stage": "clay_system_design_validated",
+            "validated": ["campaign_steps_0_5", "owner_route_selection", "conditional_steps_6_10", "step_11_assurance_policy"],
+            "not_yet_complete": ["live_clay_execution", "evidence_assessment", "reasonable_assurance_decision"],
+        },
+        **design,
+    }, indent=2) + "\n")
     markdown_path.write_text(_render(campaign, selected_export, design, stored.design_id))
     return {"design": json_path, "operator_brief": markdown_path}
 
@@ -136,16 +145,18 @@ def _validate_design(store: CompanyIntelligenceStore, campaign: CampaignVersion,
     step10 = steps["10"]
     _fields(step10, ("table_name", "run_order", "return_instructions"), "Step 10")
     evidence_columns = _items(step10.get("evidence_columns"), "Step 10 evidence columns")
-    selected_x = {item["x_id"] for item in plan["evidence_steps"]}
-    planned_x = {item["x_id"]: set(item["requirement_ids"]) for item in plan["evidence_steps"]}
-    if len(evidence_columns) != len(selected_x) or {item.get("x_id") for item in evidence_columns} != selected_x:
-        raise ValueError("Step 10 must configure every selected X exactly once")
+    planned_actions = {item["action_id"]: item for item in plan["evidence_steps"]}
+    if len(evidence_columns) != len(planned_actions) or {item.get("action_id") for item in evidence_columns} != set(planned_actions):
+        raise ValueError("Step 10 must configure every selected Clay action instance exactly once")
     for item in evidence_columns:
-        _fields(item, ("x_id", "column_name", "input_columns", "run_condition", "setup", "requirement_id", "output_field"), "Step 10 X column")
-        if item["requirement_id"] not in requirements:
-            raise ValueError("Step 10 X column cites an unknown evidence requirement")
-        if item["requirement_id"] not in planned_x[item["x_id"]]:
-            raise ValueError("Step 10 X column must answer a requirement named in the selected plan")
+        _fields(item, ("action_id", "x_id", "column_name", "input_columns", "run_condition", "setup", "output_field"), "Step 10 X column")
+        expected = planned_actions[item["action_id"]]
+        if item["x_id"] != expected["x_id"]:
+            raise ValueError("Step 10 action instance changed its selected canonical X")
+        linked = item.get("requirement_ids")
+        if (not isinstance(linked, list) or set(linked) != set(expected["requirement_ids"])
+                or len(linked) != len(set(linked)) or not set(linked).issubset(requirements)):
+            raise ValueError("Step 10 action instance must preserve its exact selected requirement mapping")
     decision_columns = _items(step10.get("decision_columns"), "Step 10 decision columns")
     if len(decision_columns) != len(plan["decision_steps"]):
         raise ValueError("Step 10 must configure every selected decision step")
@@ -161,8 +172,11 @@ def _validate_design(store: CompanyIntelligenceStore, campaign: CampaignVersion,
                 raise ValueError("Step 10 AI model differs from the selected plan")
         else:
             raise ValueError("Step 10 decision work must be configured inside Clay as a formula or AI column")
-    for item in _items(step10.get("qa_cases"), "Step 10 QA cases"):
-        _fields(item, ("scenario", "expected_behavior"), "QA case")
+    qa_cases = _items(step10.get("qa_cases"), "Step 10 QA cases")
+    for item in qa_cases:
+        _fields(item, ("case_type", "scenario", "expected_behavior"), "QA case")
+    if {item["case_type"] for item in qa_cases} != {"positive", "negative", "missing", "boundary"}:
+        raise ValueError("Step 10 QA must specify positive, negative, missing, and boundary cases")
     _items(step10.get("stop_rules"), "Step 10 stop rules")
 
     assurance = design.get("assurance_loop", {})
@@ -180,7 +194,7 @@ def _render(campaign: CampaignVersion, selected: Dict[str, Any], design: Dict[st
         "# Clay Execution Brief", "", "Design ID: `{}`".format(design_id),
         "Campaign: **{}** (`{}`)".format(campaign.name, campaign.campaign_id),
         "Selected route: **{}** (`{}`)".format(plan["name"], plan["plan_id"]),
-        "Status: **system design only; no Clay rows or results were obtained**.", "",
+        "Status: **Steps 0–10 design and the Step 11 policy are validated; no Clay rows, results, or assurance decision exist**.", "",
         "## Business reasoning — Steps 0–5", "",
     ]
     for number, title in ((0, "Campaign"), (1, "Brief"), (2, "Customer outcome"),
@@ -215,8 +229,8 @@ def _render(campaign: CampaignVersion, selected: Dict[str, Any], design: Dict[st
                   "Clay table: **{}**".format(step10["table_name"]),
                   "Run order: {}".format(step10["run_order"]), "", "Evidence columns:", ""])
     for item in step10["evidence_columns"]:
-        lines.extend(["- **{}** — X `{}`; input {}; run when `{}`; output `{}`".format(
-            item["column_name"], item["x_id"], item["input_columns"], item["run_condition"], item["output_field"]),
+        lines.extend(["- **{}** — action `{}` using X `{}` for {}; input {}; run when `{}`; output `{}`".format(
+            item["column_name"], item["action_id"], item["x_id"], ", ".join(item["requirement_ids"]), item["input_columns"], item["run_condition"], item["output_field"]),
             "  - Setup: {}".format(item["setup"])])
     lines.extend(["", "Decision columns:", ""])
     for item in step10["decision_columns"]:
@@ -230,7 +244,7 @@ def _render(campaign: CampaignVersion, selected: Dict[str, Any], design: Dict[st
                           "  - Human review: {}".format(item["human_review_rule"])])
     lines.extend(["", "QA cases:", ""])
     for item in step10["qa_cases"]:
-        lines.append("- {} → {}".format(item["scenario"], item["expected_behavior"]))
+        lines.append("- **{}**: {} → {}".format(item["case_type"], item["scenario"], item["expected_behavior"]))
     lines.extend(["", "Stop rules:", ""])
     lines.extend("- {}".format(rule) for rule in step10["stop_rules"])
     lines.extend(["", "## Cost ceiling and manual execution", "",
