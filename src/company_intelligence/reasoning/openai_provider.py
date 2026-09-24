@@ -64,7 +64,9 @@ class OpenAIReasoningProvider:
         "Return only the requested JSON schema. Do not claim to have retrieved facts, "
         "do not invent provider capabilities, and do not make a final assurance decision. "
         "Design decision-relevant company questions, observable criteria, and evidence needs. "
-        "People, CRM, sequencing, and audience logic are out of scope."
+        "People, CRM, sequencing, and audience logic are out of scope. For fresh campaign exploration, "
+        "return at least ten materially distinct company-level campaigns and assess each campaign's outcome fit, "
+        "observability, repeatability, market breadth, sales friction, signal diversity, and risk."
     )
 
     def __init__(self, client: StructuredResponseClient, model: str) -> None:
@@ -143,12 +145,18 @@ def _text_list() -> Dict[str, Any]:
 
 
 def _campaign_schema() -> Dict[str, Any]:
+    evaluation = _object({
+        "outcome_fit": _text(), "observability": _text(), "repeatability": _text(),
+        "market_breadth": _text(), "sales_friction": _text(), "signal_diversity": _text(),
+        "risk": _text(),
+    }, ["outcome_fit", "observability", "repeatability", "market_breadth", "sales_friction",
+        "signal_diversity", "risk"])
     item = _object({"name": _text(), "hypothesis": _text(), "product_offer": _text(),
                     "target_company_context": _text(), "objective": _text(), "company_decision": _text(),
-                    "prediction_target": _text(), "exclusions": _text_list()},
+                    "prediction_target": _text(), "exclusions": _text_list(), "evaluation": evaluation},
                    ["name", "hypothesis", "product_offer", "target_company_context", "objective",
-                    "company_decision", "prediction_target", "exclusions"])
-    return _object({"campaigns": {"type": "array", "items": item}}, ["campaigns"])
+                    "company_decision", "prediction_target", "exclusions", "evaluation"])
+    return _object({"campaigns": {"type": "array", "items": item, "minItems": 10}}, ["campaigns"])
 
 
 def _y_schema() -> Dict[str, Any]:

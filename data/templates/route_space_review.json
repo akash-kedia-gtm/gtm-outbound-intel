@@ -1,0 +1,46 @@
+{
+  "generation_basis": "Explain how pathways were derived after Steps 0–5 and full catalogue review.",
+  "minimum_pathway_candidates": 15,
+  "comparison_dimensions": [
+    "evidence_coverage",
+    "source_quality",
+    "cost",
+    "manual_effort",
+    "failure_modes"
+  ],
+  "closure_reason": "Explain why the reviewed pathway and route space is sufficient for owner selection.",
+  "unassessed_candidates": [],
+  "catalogue_audit": {},
+  "pathway_candidates": [
+    {
+      "pathway_id": "P01",
+      "name": "Descriptive pathway name",
+      "y_ids": ["Y01"],
+      "requirement_ids": ["R01"],
+      "evidence_family": "Company-owned public evidence",
+      "distinctive_axis": "How this pathway differs from the other fourteen or more candidates",
+      "source_quality": "Why the source can or cannot establish the literal required fact",
+      "failure_mode": "What remains unknown when this pathway fails or returns no data",
+      "disposition": "candidate"
+    }
+  ],
+  "composition_review": {
+    "logic": "AND_across_material_Y_OR_within_alternative_pathways",
+    "shared_action_policy": "Explain when one action can legitimately answer several pathways or requirements.",
+    "fallback_policy": "Explain when each fallback runs and why its result could still change the decision.",
+    "dominance_policy": "Explain when a higher-cost or lower-quality option is rejected as dominated.",
+    "recommended_plan_id": "COMPOSITE-01",
+    "composites": [
+      {
+        "plan_id": "COMPOSITE-01",
+        "pathway_ids": ["P01"],
+        "shared_action_ids": ["action-shared-01"],
+        "conditional_fallback_action_ids": ["action-fallback-01"],
+        "dominance_decisions": ["Explain each excluded dominated route."],
+        "independent_worst_case_credits_per_row": 0,
+        "independent_actions_per_row": 0
+      }
+    ]
+  },
+  "candidates": []
+}

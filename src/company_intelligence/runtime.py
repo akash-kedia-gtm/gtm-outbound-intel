@@ -14,6 +14,7 @@ from .schemas import (
     KnownFactCoverage, Run, RunStatus, TransitionEvent,
 )
 from .storage import CompanyIntelligenceStore
+from .governance import validate_campaign_options
 
 
 @dataclass
@@ -105,6 +106,7 @@ class CampaignSelectionService:
         options = self.builder.propose_campaigns(ClientCampaignContext(
             seller.name, seller.website_url, seller.offer_summary, seller.approved_proof_points,
         ), intent)
+        validate_campaign_options(options)
         return self.store.save(CampaignSelection(
             seller.client_id, [asdict(option) for option in options],
         ))
@@ -113,11 +115,16 @@ class CampaignSelectionService:
         selection = self.store.get(CampaignSelection, selection_id)
         if selection is None:
             raise ValueError("Unknown campaign selection")
-        if selection.status != "proposed":
-            raise ValueError("A campaign has already been selected for this option set")
+        if selection.status not in {"proposed", "selected"}:
+            raise ValueError("Campaign selection is not open")
         option = next((item for item in selection.campaign_options if item["name"].casefold() == campaign_name.casefold()), None)
         if option is None:
             raise ValueError("Selected campaign must be one of the proposed options")
+        selected_names = list(selection.selected_campaign_names)
+        if not selected_names and selection.selected_campaign_name:
+            selected_names.append(selection.selected_campaign_name)
+        if any(value.casefold() == campaign_name.casefold() for value in selected_names):
+            raise ValueError("This campaign has already been selected from the option set")
         proposal = CampaignProposal(**option)
         campaign = self.store.save(CampaignVersion(
             proposal.name, proposal.hypothesis, "v1", client_id=selection.client_id,
@@ -130,6 +137,8 @@ class CampaignSelectionService:
             exclusions=proposal.exclusions,
         ))
         selection.selected_campaign_name = proposal.name
+        selected_names.append(proposal.name)
+        selection.selected_campaign_names = selected_names
         selection.status = "selected"
         selection.selected_at = campaign.created_at
         self.store.update(selection)

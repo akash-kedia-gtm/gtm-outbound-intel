@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from company_intelligence.clay_system_design import build_clay_system
+from company_intelligence.clay_system_design import approve_system_preview, build_clay_system, preview_clay_system
 from company_intelligence.plan_portfolio import create_execution_plan_portfolio, select_execution_plan
 from company_intelligence.schemas import CampaignBrief, CampaignSelection, CampaignVersion, ClaySystemDesign, ClientProfile
 from company_intelligence.storage import CompanyIntelligenceStore
@@ -72,15 +72,32 @@ class ClaySystemDesignTests(unittest.TestCase):
                                               database, "Campaign owner")
         return store, campaign, campaign_path, selected_path, business_brief
 
+    def _build(self, store, campaign_path, selected_path, root):
+        preview = preview_clay_system(
+            store.database_path, campaign_path, selected_path, root / "preview",
+        )
+        approval = approve_system_preview(
+            preview["semantic_review"], "Campaign owner", root / "semantic_approval.json",
+        )
+        return build_clay_system(
+            store.database_path, campaign_path, selected_path, approval, root / "output",
+        )
+
     def test_builds_complete_clay_brief_without_company_frame_approval_or_credits(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store, campaign, campaign_path, selected_path, business_brief = self._setup(root)
-            outputs = build_clay_system(store.database_path, campaign_path, selected_path, root / "output")
+            outputs = self._build(store, campaign_path, selected_path, root)
             report = outputs["operator_brief"].read_text()
-            self.assertIn("Step 6 — Find Companies", report)
-            self.assertIn("Step 11 — Assurance loop", report)
-            self.assertIn("no Clay rows, results, or assurance decision exist", report)
+            self.assertIn("## 6. Find Companies setup", report)
+            self.assertIn("### Input mapping", report)
+            self.assertIn("### Provider parameters", report)
+            self.assertIn("Company Domain", report)
+            self.assertIn("current company job listings", report)
+            self.assertIn("## 14. Step 11 assurance loop", report)
+            self.assertIn("Clay has not run", report)
+            self.assertNotIn("```json", report)
+            self.assertNotIn("{{", report)
             self.assertEqual(len(store.list_by(ClaySystemDesign, "campaign_id", campaign.campaign_id)), 1)
             with store._connection() as connection:
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 0)
@@ -90,16 +107,16 @@ class ClaySystemDesignTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store, campaign, campaign_path, selected_path, business_brief = self._setup(root, uncapped=True)
-            outputs = build_clay_system(store.database_path, campaign_path, selected_path, root / "output")
+            outputs = self._build(store, campaign_path, selected_path, root)
             report = outputs["operator_brief"].read_text()
-            self.assertIn("5.0 Data Credits", report)
+            self.assertIn("Worst-case pilot Data Credits: 5.0", report)
             self.assertIn("no_limit", report)
 
     def test_same_canonical_x_can_be_configured_as_two_distinct_actions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             store, campaign, campaign_path, selected_path, business_brief = self._setup(root, multi_action=True)
-            outputs = build_clay_system(store.database_path, campaign_path, selected_path, root / "output")
+            outputs = self._build(store, campaign_path, selected_path, root)
             saved = json.loads(outputs["design"].read_text())
             self.assertEqual([item["x_id"] for item in saved["steps"]["10"]["evidence_columns"]],
                              ["X-95D4EAD80A", "X-95D4EAD80A"])

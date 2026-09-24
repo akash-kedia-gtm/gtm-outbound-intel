@@ -1,0 +1,9 @@
+{
+  "outcomes": [
+    {
+      "run_id": "stored-company-run-id",
+      "predicted_advance": true,
+      "observed_outcome": "positive"
+    }
+  ]
+}

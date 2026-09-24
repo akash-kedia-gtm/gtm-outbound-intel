@@ -8,14 +8,19 @@ from pathlib import Path
 
 from .benchmarks import run_assurance_benchmarks
 from .campaign_framework import approve_campaign_frame_file, review_campaign_frame_file, start_company_case_file
-from .clay_system_design import build_clay_system
+from .clay_system_design import approve_system_preview, build_clay_system, preview_clay_system
 from .catalogue.audit import audit_template
 from .catalogue.loader import load_bundled_canonical_catalogue
 from .demo import run_demo
 from .discovery import create_company_discovery_plan
 from .framework_workflow import create_framework_review, create_operator_plan
 from .plan_portfolio import create_execution_plan_portfolio, select_execution_plan
-from .strategy import create_strategy_review, register_direct_selected_campaign, select_strategy
+from .strategy import (
+    create_strategy_review, register_direct_selected_campaign, resume_exact_campaign, select_strategy,
+)
+from .governance import create_run_manifest
+from .evidence_loop import review_returned_evidence
+from .pilot_performance import create_pilot_performance_report
 
 
 def main() -> None:
@@ -25,8 +30,12 @@ def main() -> None:
     demo.add_argument("--output-dir", type=Path, default=Path("outputs/company_intelligence_demo"))
     benchmarks = subcommands.add_parser("benchmarks", help="run controlled assurance-outcome benchmarks")
     benchmarks.add_argument("--output-dir", type=Path, default=Path("outputs/company_intelligence_benchmarks"))
+    run_declare = subcommands.add_parser("run-declare", help="create an immutable fresh, resume, or audit-only run manifest")
+    run_declare.add_argument("--input", type=Path, required=True)
+    run_declare.add_argument("--output", type=Path, required=True)
     strategy = subcommands.add_parser("strategy-review", help="create an API-free campaign strategy review")
     strategy.add_argument("--input", type=Path, required=True)
+    strategy.add_argument("--run-manifest", type=Path)
     strategy.add_argument("--output-dir", type=Path, default=Path("outputs/strategy_review"))
     select = subcommands.add_parser("strategy-select", help="freeze one stored campaign option")
     select.add_argument("--database", type=Path, required=True)
@@ -35,7 +44,12 @@ def main() -> None:
     select.add_argument("--output", type=Path, default=Path("outputs/strategy_review/selected_campaign.json"))
     direct = subcommands.add_parser("campaign-register", help="save a campaign already chosen by the owner")
     direct.add_argument("--input", type=Path, required=True)
+    direct.add_argument("--run-manifest", type=Path)
     direct.add_argument("--output-dir", type=Path, required=True)
+    resume = subcommands.add_parser("campaign-resume", help="resume one exact stored campaign version")
+    resume.add_argument("--database", type=Path, required=True)
+    resume.add_argument("--run-manifest", type=Path, required=True)
+    resume.add_argument("--output-dir", type=Path, required=True)
     discovery = subcommands.add_parser(
         "discovery-plan", help="retired: legacy route skipped canonical steps 2–9",
     )
@@ -60,7 +74,25 @@ def main() -> None:
     system_build.add_argument("--database", type=Path, required=True)
     system_build.add_argument("--campaign", type=Path, required=True)
     system_build.add_argument("--selected-plan", type=Path, required=True)
+    system_build.add_argument("--semantic-review", type=Path, required=True)
     system_build.add_argument("--output-dir", type=Path, required=True)
+    system_preview = subcommands.add_parser("system-preview", help="render selected design for semantic review without freezing it")
+    system_preview.add_argument("--database", type=Path, required=True)
+    system_preview.add_argument("--campaign", type=Path, required=True)
+    system_preview.add_argument("--selected-plan", type=Path, required=True)
+    system_preview.add_argument("--output-dir", type=Path, required=True)
+    preview_approve = subcommands.add_parser("system-preview-approve", help="approve an exact semantic preview for immutable freeze")
+    preview_approve.add_argument("--review", type=Path, required=True)
+    preview_approve.add_argument("--approved-by", required=True)
+    preview_approve.add_argument("--output", type=Path, required=True)
+    evidence_review = subcommands.add_parser("evidence-review", help="import returned E, reassess affected C/Y, and record one loop branch")
+    evidence_review.add_argument("--database", type=Path, required=True)
+    evidence_review.add_argument("--input", type=Path, required=True)
+    evidence_review.add_argument("--output-dir", type=Path, required=True)
+    pilot_report = subcommands.add_parser("pilot-report", help="calculate empirical pilot performance and route-optimizer inputs")
+    pilot_report.add_argument("--database", type=Path, required=True)
+    pilot_report.add_argument("--output-dir", type=Path, required=True)
+    pilot_report.add_argument("--outcome-labels", type=Path)
     frame_review = subcommands.add_parser("campaign-frame-review", help="validate campaign Steps 0–5 without approval")
     frame_review.add_argument("--database", type=Path, required=True)
     frame_review.add_argument("--campaign-id", required=True)
@@ -102,8 +134,11 @@ def main() -> None:
         print("Created benchmark outputs:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
+    if arguments.command == "run-declare":
+        path = create_run_manifest(arguments.input, arguments.output)
+        print("Created run manifest: {}".format(path))
     if arguments.command == "strategy-review":
-        outputs = create_strategy_review(arguments.input, arguments.output_dir)
+        outputs = create_strategy_review(arguments.input, arguments.output_dir, arguments.run_manifest)
         print("Created strategy review:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
@@ -111,8 +146,17 @@ def main() -> None:
         path = select_strategy(arguments.database, arguments.selection_id, arguments.campaign_name, arguments.output)
         print("Selected campaign: {}".format(path))
     if arguments.command == "campaign-register":
-        outputs = register_direct_selected_campaign(arguments.input, arguments.output_dir)
+        outputs = register_direct_selected_campaign(
+            arguments.input, arguments.output_dir, arguments.run_manifest,
+        )
         print("Saved directly selected campaign:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
+    if arguments.command == "campaign-resume":
+        outputs = resume_exact_campaign(
+            arguments.database, arguments.run_manifest, arguments.output_dir,
+        )
+        print("Resumed exact stored campaign without creating a new version:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
     if arguments.command == "discovery-plan":
@@ -139,8 +183,30 @@ def main() -> None:
         print("Selected execution plan: {}".format(path))
     if arguments.command == "system-build":
         outputs = build_clay_system(arguments.database, arguments.campaign, arguments.selected_plan,
-                                    arguments.output_dir)
+                                    arguments.semantic_review, arguments.output_dir)
         print("Created a Clay system design without running Clay:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
+    if arguments.command == "system-preview":
+        outputs = preview_clay_system(
+            arguments.database, arguments.campaign, arguments.selected_plan, arguments.output_dir,
+        )
+        print("Created a semantic preview without freezing the design:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
+    if arguments.command == "system-preview-approve":
+        path = approve_system_preview(arguments.review, arguments.approved_by, arguments.output)
+        print("Approved semantic preview: {}".format(path))
+    if arguments.command == "evidence-review":
+        outputs = review_returned_evidence(arguments.database, arguments.input, arguments.output_dir)
+        print("Recorded returned E and one assurance-loop branch:")
+        for label, path in outputs.items():
+            print("{}: {}".format(label, path))
+    if arguments.command == "pilot-report":
+        outputs = create_pilot_performance_report(
+            arguments.database, arguments.output_dir, arguments.outcome_labels,
+        )
+        print("Created empirical pilot performance outputs:")
         for label, path in outputs.items():
             print("{}: {}".format(label, path))
     if arguments.command == "campaign-frame-review":

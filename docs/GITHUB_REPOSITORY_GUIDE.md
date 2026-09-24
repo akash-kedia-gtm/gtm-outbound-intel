@@ -19,7 +19,7 @@ working file.
 
 - `sources/` — synced reference material governed by the project instructions.
 - `tmp/` and SQLite databases — local runtime state and scratch material.
-- Private client documents, working context, and exports.
+- Private client documents, working context, retrospectives, test records, and exports. These belong in the relevant client workspace even when this reusable repository is private.
 - Prototype helper scripts whose ownership and intended publication have not
   been reviewed.
 
@@ -28,10 +28,10 @@ does not delete them and does not remove files that are already tracked.
 
 ## Current verification status
 
-The current checkpoint has 75 passing unit/synthetic checks. No Clay action,
-AI call, or live enrichment is part of this repository checkpoint. The
-persistent-vacancy campaign has a complete written plan and credit-free
-workbook validation, but no real-company Step 11 decision.
+The architecture checkpoint has 100 passing unit/synthetic
+checks. No Clay action, AI call, or live enrichment is part of this repository
+checkpoint. The new post-E commands were tested with synthetic returned
+evidence only; they do not establish a real-company Step 11 decision.
 
 ## GitHub handoff sequence
 

@@ -66,7 +66,13 @@ def system_design(mode="formula", action_id="jobs-lookup", x_id="X-95D4EAD80A", 
             "10": {"table_name": "Campaign pilot", "run_order": "Run baseline and identity checks before conditional evidence actions",
                    "evidence_columns": [{"action_id": action_id, "x_id": x_id, "column_name": "Evidence", "input_columns": "Company Domain",
                                          "run_condition": "Eligible and still unknown", "setup": "Configure the exact canonical action inputs",
-                                         "requirement_ids": requirement_ids, "output_field": "Factual result"}],
+                                         "requirement_ids": requirement_ids, "output_field": "Factual result",
+                                         "operational_spec": {"operation_type": "lookup",
+                                                              "input_mapping": {"company_domain": "Company Domain"},
+                                                              "provider_parameters": {"record_type": "current company job listings"},
+                                                              "freshness_rule": "Return roles posted within the campaign evidence window",
+                                                              "result_limit": 20,
+                                                              "output_fields": ["title", "employer", "posting_date", "source_url", "provider_status"]}}],
                    "decision_columns": [decision],
                    "qa_cases": [{"case_type": "positive", "scenario": "Source supports the requirement", "expected_behavior": "Support with provenance"},
                                 {"case_type": "negative", "scenario": "Usable source contradicts it", "expected_behavior": "Contradiction, not error"},
@@ -168,12 +174,37 @@ def route_space(*route_ids):
                         limitations_review="Provider coverage gaps leave the answer unresolved in tests",
                         source_review="Provider source status is inspected in the test fixture",
                         constraints_review="Geography and company type constraints require operator review")
+    pathway_candidates = [
+        {"pathway_id": "path-{:02d}".format(index), "name": "Evidence pathway {}".format(index),
+         "y_ids": ["y-1"], "requirement_ids": ["r1"], "evidence_family": "Public evidence family {}".format(index),
+         "distinctive_axis": "Distinct source or verification method {}".format(index),
+         "source_quality": "Source provenance is reviewable for pathway {}".format(index),
+         "failure_mode": "Missing provider coverage leaves pathway {} unresolved".format(index),
+         "disposition": "included" if index <= len(route_ids) else "redundant"}
+        for index in range(1, 16)
+    ]
     return {
         "generation_basis": "Compared distinct Clay evidence sources after defining the factual requirement",
         "comparison_dimensions": ["evidence_coverage", "source_quality", "cost", "manual_effort", "failure_modes"],
         "closure_reason": "No other distinct feasible route was identified after reviewing the catalogue",
         "unassessed_candidates": [],
         "catalogue_audit": audit,
+        "pathway_candidates": pathway_candidates,
+        "composition_review": {
+            "logic": "AND_across_material_Y_OR_within_alternative_pathways",
+            "shared_action_policy": "Reuse one factual action whenever it answers the same requirement across pathways.",
+            "fallback_policy": "Run a fallback only when the linked requirement remains unresolved and decision relevant.",
+            "dominance_policy": "Exclude a higher-cost pathway when it adds no evidence coverage or source-quality advantage.",
+            "recommended_plan_id": route_ids[0] if route_ids else None,
+            "composites": [
+                {"plan_id": route_id, "pathway_ids": [item["pathway_id"] for item in pathway_candidates],
+                 "shared_action_ids": ["jobs-lookup"], "conditional_fallback_action_ids": [],
+                 "dominance_decisions": ["Synthetic fixture retains this plan for comparison."],
+                 "independent_worst_case_credits_per_row": 100,
+                 "independent_actions_per_row": 100}
+                for route_id in route_ids
+            ],
+        },
         "candidates": [
             {"route_id": route_id, "requirement_ids": ["r1"], "disposition": "included",
              "distinctive_axis": "Different source and verification route for the requirement",
@@ -542,7 +573,9 @@ class PlanPortfolioTests(unittest.TestCase):
             self.assertIn("### Step 5", outputs["portfolio"].read_text())
             self.assertIn("Complete conditional Steps 6–10", outputs["portfolio"].read_text())
             self.assertIn("Step 11 — assumed assurance policy", outputs["portfolio"].read_text())
-            self.assertIn("will not create missing Steps 6–11", outputs["portfolio"].read_text())
+            rendered_portfolio = outputs["portfolio"].read_text()
+            self.assertIn("Selection does not authorize Clay credits", rendered_portfolio)
+            self.assertNotIn("```json", rendered_portfolio)
 
             selected = select_execution_plan(outputs["portfolio_json"], "formula-first", root / "selected.json",
                                              store.database_path, "Test CEO")

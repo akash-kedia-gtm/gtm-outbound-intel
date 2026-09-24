@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable
 
+from .governance import validate_operational_specificity
+
 def _nonempty(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
@@ -25,7 +27,8 @@ def _fields(item: Dict[str, Any], names: Iterable[str], label: str) -> None:
 
 
 def validate_pre_execution_strategy(campaign_steps: Dict[str, Any], brief: Dict[str, Any],
-                                    plan: Dict[str, Any], design: Dict[str, Any]) -> None:
+                                    plan: Dict[str, Any], design: Dict[str, Any],
+                                    lifecycle: str = "planned") -> None:
     """Require a buildable Steps 6–10 design and an assumed Step 11 policy."""
     if not isinstance(design, dict):
         raise ValueError("Every route needs a complete pre-execution system_design")
@@ -123,6 +126,7 @@ def validate_pre_execution_strategy(campaign_steps: Dict[str, Any], brief: Dict[
             raise ValueError("Step 11 assurance policy requires {}".format(key))
     if assurance.get("mode") != "pre_execution_policy_without_evidence":
         raise ValueError("Step 11 must be an assumed pre-execution policy until Clay E exists")
+    validate_operational_specificity(design, lifecycle=lifecycle)
 
 
 def merge_complete_design(campaign_id: str, plan_id: str, campaign_steps: Dict[str, Any],

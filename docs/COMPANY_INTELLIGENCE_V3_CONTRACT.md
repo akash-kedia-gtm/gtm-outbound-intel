@@ -54,3 +54,25 @@ After each E, re-evaluate **every affected C and Y**, including alternate pathwa
 7. If the active Y set is sufficiently supported and more research has low decision value, stop with reasonable assurance and advance the company-level decision. Do not claim purchase intent.
 
 Every continuation records the E that caused it, the prior and revised reasoning, the next evidence need, additional Data Credits and Clay Actions, and why another action can change the decision. Preserve current state and append-only history. The LLM proposes bounded semantic judgments; deterministic code validates structure, identity, budgets, state transitions, and persistence.
+
+## Exploration and composition rules
+
+1. A fresh campaign-selection run compares at least 10 materially distinct company-level campaigns before owner selection.
+2. A selected campaign explores at least 15 distinct evidence pathways after Steps 0–5 and before route composition.
+3. A pathway is a possible way to establish one or more requirements. A route plan is a complete executable system. Never use the terms or IDs interchangeably.
+4. Use AND across material Y questions or necessary requirements. Use OR across valid alternative pathways to the same requirement.
+5. Share the same evidence action across pathways when one factual result genuinely answers them. Run conditional fallbacks only while an unresolved fact can still change the decision.
+6. Compare the independent-pathway baseline with the composite route and verify both Data Credit and Clay Action savings. Reject dominated alternatives explicitly.
+7. Fifteen is an exploration floor. It does not justify semantic duplicates, fake distinctions, or fifteen repeated purchases.
+
+## Lifecycle and representation rules
+
+Every run declares `fresh`, `resume_exact_version`, or `audit_only`. Campaign identity is hashed across the campaign ID/version and immutable offer, target, objective, company decision, prediction, name, and hypothesis. A mismatch blocks selection, preview, or freeze.
+
+Operational specificity is required in addition to schema completeness. Find Companies filters need literal values. Each evidence action needs exact inputs, provider parameters, freshness, result limit, and output fields; search actions also need search terms and title/description filters. Assumptions that say configuration will happen “after selection” are stale once selection occurs.
+
+The human Clay guide and machine JSON are two representations of one contract. The human guide uses numbered plain language, contains every Y, requirement, action, cost, QA rule, stop rule, and status boundary, and contains no raw JSON blocks. `system-preview` and human approval precede the immutable `system-build` freeze.
+
+## Implemented post-E path
+
+`evidence-review` imports factual returned E and requires exact identity, provenance, time, status, cost, limitations, and affected-node links. Separate assessments must cover every declared affected C/Y pair. The chosen assurance action is appended to history. `pilot-report` turns accumulated E into observed performance and route-optimizer inputs. Semantic reassessment remains supplied judgment, not an automatic claim by deterministic code.
