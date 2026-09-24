@@ -18,6 +18,10 @@ from .framework_workflow import review_case
 from .schemas import CampaignBrief, CampaignPlanSelection, CampaignSelection, CampaignVersion
 from .storage import CompanyIntelligenceStore
 from .strategy_design import validate_pre_execution_strategy
+from .human_reporting import render_composite_decision_memo
+from .governance import (
+    campaign_identity_sha256, validate_composition_review, validate_pathway_candidates,
+)
 
 
 BRIEF_REQUIRED = {
@@ -70,6 +74,7 @@ def create_execution_plan_portfolio(
     normalized_plans = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
     for item in normalized_plans:
         validate_pre_execution_strategy(campaign_steps, brief, item, item["system_design"])
+    validate_composition_review(route_space_review, normalized_plans)
     budget = brief["volume_and_budget"]
     over_budget = [
         item["plan_id"] for item in normalized_plans
@@ -91,9 +96,12 @@ def create_execution_plan_portfolio(
         "campaign_hypothesis": campaign.hypothesis,
         "status": "preliminary_for_plan_comparison",
     })
+    identity_sha256 = campaign_identity_sha256(campaign, normalized_brief)
+    normalized_brief["campaign_identity_sha256"] = identity_sha256
     portfolio = {
         "campaign_id": campaign.campaign_id,
         "campaign_name": campaign.name,
+        "campaign_identity_sha256": identity_sha256,
         "campaign_brief": normalized_brief,
         "campaign_steps": campaign_steps,
         "causal_review": causal_review,
@@ -103,7 +111,7 @@ def create_execution_plan_portfolio(
         "selection": {"status": "pending_human_selection", "selected_plan_id": None},
         "workflow_status": {
             "stage": "route_selection_pending",
-            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "all_candidate_steps_6_10", "all_candidate_step_11_policies"],
+            "validated": ["campaign_steps_0_5", "catalogue_audit", "minimum_15_pathways", "route_composition", "route_comparison", "operational_specificity", "all_candidate_steps_6_10", "all_candidate_step_11_policies"],
             "not_yet_complete": ["owner_route_selection", "selected_design_freeze", "live_clay_execution", "evidence_assessment"],
         },
     }
@@ -114,13 +122,16 @@ def create_execution_plan_portfolio(
     brief_md = output_directory / "holistic_campaign_brief.md"
     portfolio_json = output_directory / "execution_plan_portfolio.json"
     portfolio_md = output_directory / "execution_plan_portfolio.md"
+    composition_md = output_directory / "composite_route_decision_memo.md"
     brief_json.write_text(json.dumps(normalized_brief, indent=2, sort_keys=True) + "\n")
     brief_md.write_text(_render_brief(normalized_brief, campaign_steps, causal_review))
     portfolio_json.write_text(json.dumps(portfolio, indent=2, sort_keys=True) + "\n")
     portfolio_md.write_text(_render_portfolio(portfolio))
+    composition_md.write_text(render_composite_decision_memo(portfolio))
     return {
         "brief_json": brief_json, "brief": brief_md,
         "portfolio_json": portfolio_json, "portfolio": portfolio_md,
+        "composition_memo": composition_md,
     }
 
 
@@ -142,8 +153,11 @@ def select_execution_plan(
     if campaign is None or not campaign.selection_id:
         raise ValueError("Plan selection requires a stored human-selected campaign")
     campaign_selection = store.get(CampaignSelection, campaign.selection_id)
+    selected_names = [] if campaign_selection is None else list(campaign_selection.selected_campaign_names)
+    if campaign_selection is not None and not selected_names and campaign_selection.selected_campaign_name:
+        selected_names.append(campaign_selection.selected_campaign_name)
     if (campaign_selection is None or campaign_selection.status != "selected"
-            or campaign_selection.selected_campaign_name != campaign.name
+            or campaign.name not in selected_names
             or campaign_selection.client_id != campaign.client_id):
         raise ValueError("Plan selection requires the exact human-selected campaign")
     if portfolio.get("campaign_name") != campaign.name:
@@ -176,11 +190,17 @@ def select_execution_plan(
     requirement_ids = {item["id"] for item in portfolio["campaign_steps"]["5"]["requirements"]}
     normalized = [_normalize_plan(item, capabilities, ai_models, requirement_ids) for item in plans]
     for item in normalized:
-        validate_pre_execution_strategy(portfolio["campaign_steps"], brief, item, item["system_design"])
+        validate_pre_execution_strategy(
+            portfolio["campaign_steps"], brief, item, item["system_design"], lifecycle="selected",
+        )
+    validate_composition_review(portfolio["route_space_review"], normalized)
     if normalized != plans:
         raise ValueError("Plan portfolio costs or capabilities changed after review")
     if len({item["plan_id"] for item in plans}) != len(plans):
         raise ValueError("Execution plan IDs must be unique")
+    expected_identity = campaign_identity_sha256(campaign, brief)
+    if portfolio.get("campaign_identity_sha256") != expected_identity:
+        raise ValueError("Plan portfolio campaign identity hash differs from the selected campaign")
     budget = brief["volume_and_budget"]
     if any((exceeds_cap(item["cost_model"]["worst_case_credits_per_row"], budget["maximum_credits_per_row"])
             or exceeds_cap(item["cost_model"]["worst_case_pilot_credits"], budget["maximum_data_credits"])
@@ -198,6 +218,7 @@ def select_execution_plan(
     result = {
         "campaign_id": portfolio["campaign_id"],
         "campaign_name": portfolio["campaign_name"],
+        "campaign_identity_sha256": expected_identity,
         "campaign_brief": portfolio["campaign_brief"],
         "campaign_steps": portfolio["campaign_steps"],
         "route_space_review": portfolio["route_space_review"],
@@ -205,7 +226,7 @@ def select_execution_plan(
         "plan_selection": {"status": "selected", "selected_plan_id": plan_id},
         "workflow_status": {
             "stage": "selected_design_ready_to_freeze",
-            "validated": ["campaign_steps_0_5", "catalogue_audit", "route_comparison", "all_candidate_steps_6_10", "all_candidate_step_11_policies", "owner_route_selection"],
+            "validated": ["campaign_identity", "campaign_steps_0_5", "catalogue_audit", "minimum_15_pathways", "route_composition", "route_comparison", "operational_specificity", "all_candidate_steps_6_10", "all_candidate_step_11_policies", "owner_route_selection"],
             "not_yet_complete": ["selected_design_freeze", "live_clay_execution", "evidence_assessment"],
         },
         "scope": "selected_complete_pre_execution_strategy_not_credit_approval",
@@ -351,6 +372,7 @@ def _validate_route_space_review(review: Any, plans: List[Dict[str, Any]],
         raise ValueError("Route-space review needs the considered candidate routes")
     plan_ids = {item["plan_id"] for item in plans}
     requirement_ids = {item["id"] for item in steps["5"]["requirements"]}
+    validate_pathway_candidates(review, requirement_ids)
     seen = set()
     included = set()
     for item in candidates:
@@ -563,11 +585,14 @@ def _render_brief(brief: Dict[str, Any], campaign_steps: Dict[str, Any],
                   "- Pilot rows (planning scenario): {}".format(brief["volume_and_budget"]["pilot_rows"]),
                   "- An uncapped plan is not permission to spend.",
                   "", "## Canonical campaign reasoning", ""])
-    for number in range(6):
-        lines.extend(["### Step {}".format(number), "", "```json",
-                      json.dumps(campaign_steps[str(number)], indent=2, ensure_ascii=False), "```", ""])
+    _append_campaign_steps_plain(lines, campaign_steps)
     lines.extend(["", "## Scope boundary", "",
-                  "This brief may name eventual buyer designations, but this Company Intelligence slice does not find or enrich people.", ""])
+                  "This brief may name eventual buyer designations, but this Company Intelligence slice does not find or enrich people.", "",
+                  "## Stage status", "", "| Category | Items |", "| --- | --- |",
+                  "| Achieved | Steps 0–5 causal design and budget context |",
+                  "| Not achieved | Route selection, selected-design freeze, Clay execution, and evidence assessment |",
+                  "| Blocked | None |",
+                  "| Awaiting owner authority | Exact route selection after the full portfolio review |", ""])
     return "\n".join(lines)
 
 
@@ -579,16 +604,13 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         "# Execution Plan Portfolio", "",
         "Campaign: **{}**".format(portfolio["campaign_name"]), "",
         "Status: **Complete pre-execution Steps 0–11 strategy options awaiting human selection**.",
-        "Validated: **shared Steps 0–5, full catalogue audit, route comparison, and every route's conditional Steps 6–10 plus Step 11 policy**.",
-        "Not complete: **owner route selection, selected-design freeze, live Clay execution, and evidence assessment**.",
+        "Validated: **shared Steps 0–5, full catalogue audit, at least 15 pathways, route composition, operational specificity, and every route's conditional Steps 6–10 plus Step 11 policy**.",
+        "Not complete: **owner route selection, semantic preview approval, selected-design freeze, live Clay execution, and evidence assessment**.",
         "Step 11 is an assumed policy, not a reasonable-assurance conclusion. Do not run enrichments yet.", "",
         "## Shared causal design — Steps 0–5", "",
         "These steps apply unchanged to every strategy below.", "",
     ]
-    for number in range(6):
-        lines.extend(["### Step {}".format(number), "", "```json",
-                      json.dumps(portfolio["campaign_steps"][str(number)], indent=2, ensure_ascii=False),
-                      "```", ""])
+    _append_campaign_steps_plain(lines, portfolio["campaign_steps"])
     lines.extend([
         "## Route-space review", "",
         "- Generation basis: {}".format(portfolio["route_space_review"]["generation_basis"]),
@@ -600,6 +622,12 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         "- This verifies inventory coverage and recorded assessments, not the correctness of semantic judgments or every possible route.",
         "- Comparison dimensions: {}".format(", ".join(portfolio["route_space_review"]["comparison_dimensions"])),
         "- Closure rationale: {}".format(portfolio["route_space_review"]["closure_reason"]), "",
+        "- Evidence pathways assessed before composition: {}".format(
+            len(portfolio["route_space_review"]["pathway_candidates"])
+        ),
+        "- Recommended composite: {}".format(
+            portfolio["route_space_review"]["composition_review"]["recommended_plan_id"]
+        ), "",
     ])
     for candidate in portfolio["route_space_review"]["candidates"]:
         lines.append("- **{}** (`{}`; Step 5: {}): {} — {}".format(
@@ -642,15 +670,13 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
                 step["mode"].replace("_", " ").title(), model, step["purpose"], step["run_condition"]
             ))
         lines.extend(["", "### Complete conditional Steps 6–10", ""])
-        for number in range(6, 11):
-            lines.extend(["#### Step {}".format(number), "", "```json",
-                          json.dumps(plan["system_design"]["steps"][str(number)], indent=2, ensure_ascii=False),
-                          "```", ""])
+        _append_system_design_plain(lines, plan["system_design"])
         lines.extend(["### Step 11 — assumed assurance policy", "", "Pre-execution assumptions:", ""])
         lines.extend("- {}".format(value) for value in plan["system_design"]["pre_execution_assumptions"])
-        lines.extend(["", "```json",
-                      json.dumps(plan["system_design"]["assurance_loop"], indent=2, ensure_ascii=False),
-                      "```", ""])
+        lines.extend(["", "Continue or stop branches:", ""])
+        for key, value in plan["system_design"]["assurance_loop"].items():
+            if key != "mode":
+                lines.append("- {}: {}".format(key.replace("_", " ").title(), value))
         for label, key in [("Strengths", "strengths"), ("Limitations", "limitations"),
                            ("Risks", "risks"), ("QA", "qa_steps"), ("Stop rules", "stop_rules")]:
             lines.extend(["", "### {}".format(label), ""])
@@ -658,6 +684,70 @@ def _render_portfolio(portfolio: Dict[str, Any]) -> str:
         lines.append("")
     lines.extend([
         "## Human checkpoint", "",
-        "Choose one complete strategy by its exact `plan_id`. `system-build` will only revalidate, freeze, and render that already-designed route; it will not create missing Steps 6–11. The choice alone does not authorize Clay credits.", "",
+        "Choose one complete strategy by its exact plan ID. Selection does not authorize Clay credits.", "",
+        "## Stage status", "", "| Category | Items |", "| --- | --- |",
+        "| Achieved | Steps 0–5, catalogue audit, minimum pathway breadth, route composition, and complete Steps 6–11 alternatives |",
+        "| Not achieved | Owner route selection, semantic preview approval, freeze, live Clay execution, and evidence assessment |",
+        "| Blocked | None |",
+        "| Awaiting owner authority | Select one exact plan ID |", "",
     ])
     return "\n".join(lines)
+
+
+def _append_campaign_steps_plain(lines: List[str], steps: Dict[str, Any]) -> None:
+    lines.extend(["### Step 0 — Campaign", "",
+                  "- Campaign ID: {}".format(steps["0"]["campaign_id"]),
+                  "- Selection reason: {}".format(steps["0"]["selection_reason"]), "",
+                  "### Step 1 — Campaign brief", ""])
+    for key, value in steps["1"].items():
+        lines.append("- {}: {}".format(key.replace("_", " ").title(), value))
+    lines.extend(["", "### Step 2 — Customer outcome", "",
+                  "- Outcome: {}".format(steps["2"]["customer_outcome"]),
+                  "- Why the offer creates it: {}".format(steps["2"]["why_the_offer_creates_it"]), "",
+                  "### Step 3 — Necessary conditions", ""])
+    for item in steps["3"]["conditions"]:
+        lines.append("- {}: {} — {}".format(item["id"], item["condition"], item["why_value_depends_on_it"]))
+    lines.extend(["", "### Step 4 — Observable definitions", ""])
+    for item in steps["4"]["observables"]:
+        lines.append("- {} tests {}: {}. Limitation: {}".format(
+            item["id"], item["condition_id"], item["measure"], item["limitations"]
+        ))
+    lines.extend(["", "### Step 5 — Evidence requirements", ""])
+    for item in steps["5"]["requirements"]:
+        lines.append("- {}: {} | source: {} | freshness: {} | decision impact: {}".format(
+            item["id"], item["fact_needed"], item["source_type"], item["freshness"], item["decision_impact"]
+        ))
+    lines.append("")
+
+
+def _append_system_design_plain(lines: List[str], design: Dict[str, Any]) -> None:
+    steps = design["steps"]
+    find = steps["6"]["find_companies"]
+    lines.extend(["#### Step 6 — Find Companies", "", "- {}".format(steps["6"]["source_setup"]),
+                  "- Maximum rows: {}".format(find["max_rows"]), "- Filters:"])
+    for item in find["filters"]:
+        lines.append("  - {} {} {} — {}".format(item["field"], item["operator"], item["value"], item["reason"]))
+    lines.extend(["", "#### Step 7 — Baseline requirement rules", ""])
+    for item in steps["7"]["requirement_rules"]:
+        lines.append("- {} uses {}; unknown when {}".format(
+            item["requirement_id"], item["source_columns"], item["unknown_when"]
+        ))
+    lines.extend(["", "#### Step 8 — Identity and quality", ""])
+    for item in steps["8"]["checks"]:
+        lines.append("- {}: {}; on failure {}".format(item["name"], item["clay_rule"], item["on_failure"]))
+    lines.extend(["", "#### Step 9 — Y/C pathways", ""])
+    for question in steps["9"]["questions"]:
+        lines.append("- {}: {} — {}".format(question["id"], question["question"], question["why_it_matters"]))
+        for pathway in question["pathways"]:
+            lines.append("  - {}: {}".format(pathway["name"], pathway["reason"]))
+    lines.extend(["", "#### Step 10 — Evidence and decision actions", ""])
+    for item in steps["10"]["evidence_columns"]:
+        lines.append("- {} uses {} for {}; run when {}; output {}".format(
+            item["action_id"], item["x_id"], ", ".join(item["requirement_ids"]),
+            item["run_condition"], item["output_field"],
+        ))
+    for item in steps["10"]["decision_columns"]:
+        lines.append("- Decision column {} uses {}; run when {}".format(
+            item["column_name"], item["mode"], item["run_condition"]
+        ))
+    lines.append("")

@@ -1,0 +1,7 @@
+{
+  "mode": "fresh",
+  "client_workspace": "/absolute/path/to/separate-client-workspace",
+  "repository_revision": "git-commit-sha",
+  "declared_by": "campaign owner",
+  "source_campaign": null
+}

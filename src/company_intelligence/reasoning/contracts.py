@@ -39,6 +39,7 @@ class CampaignProposal:
     company_decision: str
     prediction_target: str
     exclusions: List[str] = field(default_factory=list)
+    evaluation: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

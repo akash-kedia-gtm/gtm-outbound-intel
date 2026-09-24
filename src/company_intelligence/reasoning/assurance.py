@@ -126,7 +126,7 @@ class AssuranceEngine:
             raise ValueError("An assurance decision needs a conclusion and reason")
         if proposal.additional_cost < 0:
             raise ValueError("Additional evidence cost cannot be negative")
-        if proposal.action is AssuranceAction.CONTINUE:
+        if proposal.action.value.startswith("continue"):
             if not proposal.residual_uncertainty:
                 raise ValueError("Continue requires a material residual uncertainty")
             if not proposal.next_best_evidence or proposal.additional_cost <= 0:

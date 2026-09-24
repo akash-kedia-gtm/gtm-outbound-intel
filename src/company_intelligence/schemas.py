@@ -72,6 +72,10 @@ class AssessmentResult(TextEnum):
 
 class AssuranceAction(TextEnum):
     CONTINUE = "continue"
+    CONTINUE_MORE_X = "continue_more_x"
+    CONTINUE_REVISE_PATHWAY = "continue_revise_pathway"
+    CONTINUE_ADD_C = "continue_add_c"
+    CONTINUE_ADD_Y = "continue_add_y"
     STOP_REASONABLE_ASSURANCE = "stop_reasonable_assurance"
     STOP_UNRESOLVED = "stop_unresolved"
     STOP_NEGATIVE_ASSURANCE = "stop_negative_assurance"
@@ -151,6 +155,7 @@ class CampaignSelection(Record):
     selection_id: str = field(default_factory=new_id)
     company_id: Optional[str] = None
     selected_campaign_name: Optional[str] = None
+    selected_campaign_names: List[str] = field(default_factory=list)
     status: str = "proposed"
     created_at: str = field(default_factory=now_utc)
     selected_at: Optional[str] = None
@@ -363,6 +368,14 @@ class EvidenceRecord(Record):
     e_id: str = field(default_factory=new_id)
     observed_at: str = field(default_factory=now_utc)
     limitations: List[str] = field(default_factory=list)
+    action_id: Optional[str] = None
+    source_url: Optional[str] = None
+    event_at: Optional[str] = None
+    actual_clay_actions: int = 0
+    affected_requirement_ids: List[str] = field(default_factory=list)
+    affected_c_ids: List[str] = field(default_factory=list)
+    affected_y_ids: List[str] = field(default_factory=list)
+    entity_identity: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

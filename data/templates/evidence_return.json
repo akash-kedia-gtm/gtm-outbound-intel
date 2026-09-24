@@ -1,0 +1,51 @@
+{
+  "run_id": "stored-company-run-id",
+  "evidence": [
+    {
+      "submission_id": "E-RETURN-01",
+      "action_id": "selected-action-id",
+      "x_candidate_id": "stored-x-candidate-id",
+      "execution_status": "success",
+      "literal_fact": "The literal returned fact without campaign interpretation",
+      "raw_result": {},
+      "normalized_result": {},
+      "source_url": "https://source.example/evidence",
+      "event_at": "2026-09-01T00:00:00+00:00",
+      "observed_at": "2026-09-24T00:00:00+00:00",
+      "actual_data_credits": 1.0,
+      "actual_clay_actions": 1,
+      "limitations": [],
+      "entity_identity": {"company_id": "stored-company-id", "domain": "company.example"},
+      "affected_pairs": [
+        {"c_id": "criterion-id", "y_id": "question-id", "requirement_ids": ["requirement-id"]}
+      ]
+    }
+  ],
+  "assessments": [
+    {
+      "c_id": "criterion-id",
+      "y_id": "question-id",
+      "result": "supports",
+      "reason": "The literal fact supports the stated criterion within its evidence window.",
+      "evidence_refs": ["E-RETURN-01"],
+      "materiality": "material"
+    }
+  ],
+  "reevaluations": [
+    {
+      "y_id": "question-id",
+      "question_status": "resolved_positive",
+      "criterion_statuses": {"criterion-id": "supported"},
+      "reason": "All criteria for the affected Y were reconsidered against the collective returned evidence."
+    }
+  ],
+  "assurance_decision": {
+    "action": "stop_reasonable_assurance",
+    "current_conclusion": "The active company questions are sufficiently supported for the campaign decision.",
+    "reason": "Material questions are supported and additional evidence is unlikely to change the company decision.",
+    "evidence_refs": ["E-RETURN-01"],
+    "material_contradictions": [],
+    "residual_uncertainty": [],
+    "additional_cost": 0
+  }
+}

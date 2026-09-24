@@ -8,14 +8,16 @@ from pathlib import Path
 from typing import Any, Dict, Union
 
 from .plan_portfolio import require_selected_plan, validate_selected_plan_export
-from .schemas import CampaignVersion, ClaySystemDesign
+from .human_reporting import render_operator_guide
+from .schemas import CampaignVersion, ClaySystemDesign, now_utc
 from .storage import CompanyIntelligenceStore
 from .strategy_design import merge_complete_design, validate_pre_execution_strategy
 
 
 def build_clay_system(
     database_path: Union[Path, str], campaign_path: Union[Path, str],
-    selected_plan_path: Union[Path, str], output_directory: Union[Path, str],
+    selected_plan_path: Union[Path, str], semantic_review_path: Union[Path, str],
+    output_directory: Union[Path, str],
 ) -> Dict[str, Path]:
     """Freeze and render the already-reviewed selected design; never call Clay."""
     store = CompanyIntelligenceStore(database_path)
@@ -30,9 +32,11 @@ def build_clay_system(
         raise ValueError("A Clay system design already exists for this campaign version")
     plan = selected_export["selected_plan"]
     validate_pre_execution_strategy(selected_export["campaign_steps"], selected_export["campaign_brief"],
-                                    plan, plan.get("system_design"))
+                                    plan, plan.get("system_design"), lifecycle="frozen")
     design = merge_complete_design(campaign.campaign_id, plan["plan_id"],
                                    selected_export["campaign_steps"], plan["system_design"])
+    semantic_review = json.loads(Path(semantic_review_path).read_text())
+    _validate_semantic_approval(semantic_review, campaign, selected_export, design)
 
     output_directory = Path(output_directory)
     json_path = output_directory / "clay_system_design.json"
@@ -56,88 +60,109 @@ def build_clay_system(
         },
         **design,
     }, indent=2) + "\n")
-    markdown_path.write_text(_render(campaign, selected_export, design, stored.design_id))
+    markdown_path.write_text(render_operator_guide(
+        campaign, selected_export, design, stored.design_id,
+        "Validated and frozen; Clay has not run and no company-level assurance exists.",
+    ))
     return {"design": json_path, "operator_brief": markdown_path}
 
 
+def preview_clay_system(
+    database_path: Union[Path, str], campaign_path: Union[Path, str],
+    selected_plan_path: Union[Path, str], output_directory: Union[Path, str],
+) -> Dict[str, Path]:
+    """Render a non-persistent semantic preview before the immutable freeze."""
+    store = CompanyIntelligenceStore(database_path)
+    campaign_export = json.loads(Path(campaign_path).read_text())
+    selected_export = json.loads(Path(selected_plan_path).read_text())
+    campaign = store.get(CampaignVersion, campaign_export.get("campaign_id", ""))
+    if campaign is None or campaign.to_dict() != campaign_export:
+        raise ValueError("Campaign export differs from the stored selected campaign")
+    selected = require_selected_plan(store, campaign.campaign_id, selected_export.get("plan_selection_id", ""))
+    validate_selected_plan_export(selected, selected_export)
+    plan = selected_export["selected_plan"]
+    validate_pre_execution_strategy(
+        selected_export["campaign_steps"], selected_export["campaign_brief"],
+        plan, plan.get("system_design"), lifecycle="selected",
+    )
+    design = merge_complete_design(
+        campaign.campaign_id, plan["plan_id"], selected_export["campaign_steps"], plan["system_design"],
+    )
+    output_directory = Path(output_directory)
+    output_directory.mkdir(parents=True, exist_ok=True)
+    machine_path = output_directory / "clay_system_preview.json"
+    guide_path = output_directory / "clay_execution_preview.md"
+    review_path = output_directory / "semantic_review.json"
+    if any(path.exists() for path in (machine_path, guide_path, review_path)):
+        raise ValueError("Semantic preview output already exists; do not overwrite audit history")
+    selected_sha256 = _json_sha256(selected_export)
+    design_sha256 = _json_sha256(design)
+    review = {
+        "campaign_id": campaign.campaign_id,
+        "campaign_identity_sha256": selected_export["campaign_identity_sha256"],
+        "plan_selection_id": selected.plan_selection_id,
+        "selected_plan_sha256": selected_sha256,
+        "design_sha256": design_sha256,
+        "status": "automated_checks_passed_pending_owner_confirmation",
+        "automated_checks": [
+            "campaign_identity", "operational_specificity", "lifecycle_assumptions",
+            "human_machine_equivalence", "cost_and_action_math", "step_11_policy",
+        ],
+        "approved_by": None,
+    }
+    machine_path.write_text(json.dumps({"status": "preview_not_frozen", **design}, indent=2) + "\n")
+    guide_path.write_text(render_operator_guide(
+        campaign, selected_export, design, "PREVIEW-NOT-FROZEN",
+        "Semantic preview passed automated checks; owner confirmation is required before freezing.",
+    ))
+    review_path.write_text(json.dumps(review, indent=2, sort_keys=True) + "\n")
+    return {"preview_design": machine_path, "operator_preview": guide_path, "semantic_review": review_path}
+
+
+def approve_system_preview(review_path: Union[Path, str], approved_by: str,
+                           output_path: Union[Path, str]) -> Path:
+    """Record the human pre-freeze review without mutating the preview."""
+    if not approved_by.strip():
+        raise ValueError("Semantic preview approval requires approved_by")
+    review = json.loads(Path(review_path).read_text())
+    if review.get("status") != "automated_checks_passed_pending_owner_confirmation":
+        raise ValueError("Only a pending semantic preview can be approved")
+    target = Path(output_path)
+    if target.exists():
+        raise ValueError("Semantic approval output already exists; do not overwrite audit history")
+    approved = {
+        **review, "status": "approved_for_freeze", "approved_by": approved_by.strip(),
+        "approved_at": now_utc(),
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("x") as handle:
+        handle.write(json.dumps(approved, indent=2, sort_keys=True) + "\n")
+    return target
+
+
+def _json_sha256(value: Dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _validate_semantic_approval(review: Dict[str, Any], campaign: CampaignVersion,
+                                selected: Dict[str, Any], design: Dict[str, Any]) -> None:
+    if review.get("status") != "approved_for_freeze" or not str(review.get("approved_by", "")).strip():
+        raise ValueError("system-build requires an owner-approved semantic preview")
+    expected = {
+        "campaign_id": campaign.campaign_id,
+        "campaign_identity_sha256": selected["campaign_identity_sha256"],
+        "plan_selection_id": selected["plan_selection_id"],
+        "selected_plan_sha256": _json_sha256(selected),
+        "design_sha256": _json_sha256(design),
+    }
+    for field, value in expected.items():
+        if review.get(field) != value:
+            raise ValueError("Semantic preview approval does not match the selected design: {}".format(field))
+
+
 def _render(campaign: CampaignVersion, selected: Dict[str, Any], design: Dict[str, Any], design_id: str) -> str:
-    steps = design["steps"]
-    brief = selected["campaign_brief"]
-    plan = selected["selected_plan"]
-    cost = plan["cost_model"]
-    lines = [
-        "# Clay Execution Brief", "", "Design ID: `{}`".format(design_id),
-        "Campaign: **{}** (`{}`)".format(campaign.name, campaign.campaign_id),
-        "Selected route: **{}** (`{}`)".format(plan["name"], plan["plan_id"]),
-        "Status: **Steps 0–10 design and the Step 11 policy are validated; no Clay rows, results, or assurance decision exist**.", "",
-        "## Business reasoning — Steps 0–5", "",
-    ]
-    for number, title in ((0, "Campaign"), (1, "Brief"), (2, "Customer outcome"),
-                          (3, "Necessary conditions"), (4, "Observable definitions"), (5, "Evidence requirements")):
-        lines.extend(["### Step {} — {}".format(number, title), "", "```json",
-                      json.dumps(steps[str(number)], indent=2, ensure_ascii=False), "```", ""])
-    lines.extend(["## Clay build — Steps 6–10", "", "### Step 6 — Find Companies and baseline facts", "",
-                  steps["6"]["source_setup"], "", "Filters:", ""])
-    for item in steps["6"]["find_companies"]["filters"]:
-        lines.append("- **{}** {} **{}** — {}".format(item["field"], item["operator"], item["value"], item["reason"]))
-    lines.extend(["", "Maximum rows: **{}**".format(steps["6"]["find_companies"]["max_rows"]), "", "Baseline columns:", ""])
-    for item in steps["6"]["find_companies"]["baseline_columns"]:
-        lines.append("- **{}** ← {}: {}".format(item["name"], item["clay_source"], item["purpose"]))
-    lines.extend(["", "Source limitation: {}".format(steps["6"]["source_limitations"]), "",
-                  "### Step 7 — Subtract known facts", ""])
-    for item in steps["7"]["requirement_rules"]:
-        lines.extend(["- Requirement `{}`; inputs: {}; unknown when: {}".format(
-            item["requirement_id"], item["source_columns"], item["unknown_when"]),
-            "  - Clay formula: `{}`".format(item["clay_formula"])])
-    lines.extend(["", "### Step 8 — Validate identity and data quality", ""])
-    for item in steps["8"]["checks"]:
-        lines.append("- **{}**: `{}`; on failure: {}".format(item["name"], item["clay_rule"], item["on_failure"]))
-    lines.extend(["", "### Step 9 — Material questions and pathways", ""])
-    for question in steps["9"]["questions"]:
-        lines.append("- **{}** (`{}`): {}".format(question["question"], question["id"], question["why_it_matters"]))
-        for pathway in question["pathways"]:
-            lines.append("  - Pathway **{}**: {}".format(pathway["name"], pathway["reason"]))
-            for criterion in pathway["criteria"]:
-                lines.append("    - {} `{}`: {}".format(criterion["role"], criterion["requirement_id"], criterion["criterion"]))
-    step10 = steps["10"]
-    lines.extend(["", "### Step 10 — Build the evidence and decision columns", "",
-                  "Clay table: **{}**".format(step10["table_name"]),
-                  "Run order: {}".format(step10["run_order"]), "", "Evidence columns:", ""])
-    for item in step10["evidence_columns"]:
-        lines.extend(["- **{}** — action `{}` using X `{}` for {}; input {}; run when `{}`; output `{}`".format(
-            item["column_name"], item["action_id"], item["x_id"], ", ".join(item["requirement_ids"]), item["input_columns"], item["run_condition"], item["output_field"]),
-            "  - Setup: {}".format(item["setup"])])
-    lines.extend(["", "Decision columns:", ""])
-    for item in step10["decision_columns"]:
-        lines.append("- **{}** ({}) — input {}; run when `{}`".format(
-            item["column_name"], item["mode"], item["input_columns"], item["run_condition"]))
-        if item["mode"] == "formula":
-            lines.append("  - Formula: `{}`".format(item["clay_formula"]))
-        else:
-            lines.extend(["  - Model: {}".format(item["model"]), "  - Prompt:", "```text", item["prompt"], "```",
-                          "  - Output schema: `{}`".format(item["output_schema"]),
-                          "  - Human review: {}".format(item["human_review_rule"])])
-    lines.extend(["", "QA cases:", ""])
-    for item in step10["qa_cases"]:
-        lines.append("- **{}**: {} → {}".format(item["case_type"], item["scenario"], item["expected_behavior"]))
-    lines.extend(["", "Stop rules:", ""])
-    lines.extend("- {}".format(rule) for rule in step10["stop_rules"])
-    lines.extend(["", "## Cost ceiling and manual execution", "",
-                  "- Maximum Data Credits: **{}**".format(brief["volume_and_budget"]["maximum_data_credits"]),
-                  "- Maximum Clay Actions: **{}**".format(brief["volume_and_budget"]["maximum_clay_actions"]),
-                  "- Selected route worst case: **{} Data Credits** and **{} Clay Actions** for **{} rows**.".format(
-                      cost["worst_case_pilot_credits"], cost["worst_case_pilot_actions"], cost["pilot_rows"]),
-                  "- Reconfirm the live Clay prices and action count before running. The catalogue is a dated planning reference.",
-                  "- Codex has designed this setup; the campaign owner operates Clay.", "",
-                  "Return results: {}".format(step10["return_instructions"]), "",
-                  "## Step 11 — Assurance loop after Clay results", "",
-                  "Mode: **assumed pre-execution policy without E**. No screenshots are required to design this policy.", "",
-                  "Pre-execution assumptions:", ""])
-    lines.extend("- {}".format(value) for value in design["pre_execution_assumptions"])
-    lines.extend(["", "Record future E as facts with source, time, scope, cost, and limitations. Assess E against every affected C, pathway, and Y. Keep facts separate from interpretation. Then:", ""])
-    for key, title in (("reasonable_assurance", "Reasonable assurance"), ("more_x", "More X"),
-                       ("revise_pathway", "Revise pathway"), ("add_c", "Add C"), ("add_y", "Add Y"),
-                       ("stop_unresolved", "Stop unresolved"), ("stop_negative", "Stop negative")):
-        lines.append("- **{}:** {}".format(title, design["assurance_loop"][key]))
-    lines.extend(["", "Each continuation records what changed, which E caused it, residual uncertainty, the next Clay action, incremental Data Credits and Clay Actions, and whether the ceiling still permits it. No new Clay action runs automatically.", ""])
-    return "\n".join(lines)
+    """Backward-compatible private entry point; human rendering is canonical."""
+    return render_operator_guide(
+        campaign, selected, design, design_id,
+        "Validated pre-execution design; Clay has not run and no assurance decision exists.",
+    )
